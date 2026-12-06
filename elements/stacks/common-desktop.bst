@@ -28,4 +28,7 @@ depends:
   - freedesktop-sdk.bst:components/apparmor.bst
   - freedesktop-sdk.bst:components/apparmor-profiles.bst
 
+  # fastfetch; its TunaOS branding is installed by branding/athens.bst
+  - deps/fastfetch.bst
+
   - desktop/network/network-meta.bst
