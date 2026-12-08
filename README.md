@@ -53,7 +53,9 @@ requires the `buildstream-oci/` destination not to exist. `just load-oci`
 imports that local OCI layout into Podman without a registry operation;
 `just lint-oci` runs `bootc container lint` on the imported image, then
 `scripts/check-image-access.sh`, which fails if the image has an account with an
-empty password, a stored root password, a `NOPASSWD` sudo rule or an autologin.
+empty password, a password stored for any account, sudo with its password turned
+off (`NOPASSWD` or `!authenticate`) or an autologin. It expects every account
+the image ships to be locked.
 The target layers only Athens's Pantheon/codecs content over the GNOME OS OCI
 base runtime and sets the `containers.bootc` image label. It does not produce a
 disk image or push to a registry.
@@ -83,9 +85,10 @@ the workflows themselves:
   finding.
 
 The contract tests include `tests/test_access_invariants.py`. It fails when a
-file either image build reads sets a root password, blanks a password, adds a
-`NOPASSWD` sudo rule or turns on an autologin. Access for a test build belongs
-in git-ignored local configuration, as under "Build locally".
+file either image build reads sets a root password, blanks a password, turns
+off the sudo password (`NOPASSWD` or `!authenticate`) or turns on an autologin.
+Access for a test build belongs in git-ignored local configuration, as under
+"Build locally".
 
 `actions.lock` is generated; do not edit it by hand. After adding a workflow
 or changing any `uses:` line (including a Dependabot action bump), install the
