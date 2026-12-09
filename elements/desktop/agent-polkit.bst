@@ -14,8 +14,8 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - deps/granite-7.bst
-- deps/gtk-4.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - deps/pantheon-wayland.bst
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/polkit.bst

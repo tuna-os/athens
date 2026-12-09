@@ -14,7 +14,7 @@ build-depends:
 - freedesktop-sdk.bst:components/gobject-introspection.bst
 
 depends:
-- deps/gnome-online-accounts.bst
+- gnome-build-meta.bst:core-deps/gnome-online-accounts.bst
 - gnome-build-meta.bst:core-deps/libcanberra.bst
 - gnome-build-meta.bst:sdk/gcr.bst
 - freedesktop-sdk.bst:components/libsecret.bst

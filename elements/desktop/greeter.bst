@@ -24,7 +24,7 @@ depends:
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
 - desktop/lightdm.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/libadwaita.bst
-- desktop/mutter.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:core/mutter.bst
 - gnome-build-meta.bst:core-deps/libhandy.bst
 - deps/granite-7.bst

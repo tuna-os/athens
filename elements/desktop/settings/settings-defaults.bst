@@ -9,7 +9,7 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/vala.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
 
 depends:
 - freedesktop-sdk.bst:components/libcupsfilters.bst

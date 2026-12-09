@@ -12,17 +12,17 @@ build-depends:
 - freedesktop-sdk.bst:components/gettext.bst
 - freedesktop-sdk.bst:components/vala.bst
 - freedesktop-sdk.bst:components/gobject-introspection.bst
-- deps/appstream-minimal.bst
+- deps/appstream-vapi.bst
 
 depends:
 - freedesktop-sdk.bst:components/fwupd.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - freedesktop-sdk.bst:components/vala.bst
 - freedesktop-sdk.bst:components/udisks.bst
 - freedesktop-sdk.bst:components/polkit-gobject.bst
 - gnome-build-meta.bst:core-deps/libgtop.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - gnome-build-meta.bst:sdk/libsoup.bst
 - desktop/settings/switchboard.bst
 - deps/packagekit-glib2.bst

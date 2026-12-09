@@ -15,6 +15,6 @@ depends:
 - desktop/settings/switchboard.bst
 - freedesktop-sdk.bst:components/flatpak.bst
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
-- deps/libadwaita.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - deps/granite-7.bst

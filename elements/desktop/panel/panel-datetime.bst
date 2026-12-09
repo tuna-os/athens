@@ -18,8 +18,8 @@ depends:
 - deps/libevolution-minimal.bst
 - freedesktop-sdk.bst:components/gsettings-desktop-schemas.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/gtk-4.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - desktop/panel/wingpanel.bst
 - deps/granite-6.bst
 - deps/granite-7.bst

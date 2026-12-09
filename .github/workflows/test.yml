@@ -39,7 +39,7 @@ jobs:
 
   lint-buildstream:
     name: BuildStream structural lint
-    uses: tuna-os/bst-ci/.github/workflows/lint-bst.yml@3fdfd925dd5b60c0734c56541d5d5181457c11aa
+    uses: tuna-os/bst-ci/.github/workflows/lint-bst.yml@6c24187cf072c0bdfa225c8a89cdf979b1de0526  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     with:
       elements_roots: elements
       strict: false
@@ -48,7 +48,9 @@ jobs:
     name: BuildStream graph (${{ matrix.arch }})
     runs-on: ubuntu-24.04
     container:
-      image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d
+      # BuildStream 2.8 (gnome-build-meta 51.1-69 requires it); the same
+      # digest as the Justfile.
+      image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
       options: --privileged --device /dev/fuse
     strategy:
       fail-fast: false
