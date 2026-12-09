@@ -40,7 +40,8 @@ config:
     - |
       vapidir="%{install-root}%{datadir}/vala/vapi"
       mv "$vapidir" "%{build-root}/vapi-only"
-      rm -rf "%{install-root}"
+      # The install root is a mount point: empty it, do not remove it.
+      find "%{install-root}" -mindepth 1 -delete
       mkdir -p "$(dirname "$vapidir")"
       mv "%{build-root}/vapi-only" "$vapidir"
       ls "$vapidir"/appstream.vapi
