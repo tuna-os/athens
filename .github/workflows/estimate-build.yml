@@ -1,0 +1,46 @@
+name: Estimate build time
+
+# Comments on a pull request with the elements no cache has and how long
+# building them takes (tuna-os/bst-ci#142). Nothing is built.
+
+on:
+  pull_request:
+    paths:
+      - 'elements/**'
+      - 'patches/**'
+      - 'include/**'
+      - 'branding/**'
+      - 'project.conf'
+      - 'buildstream-ci.conf'
+      - '.github/dakota-alignment-allow.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: estimate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  estimate:
+    uses: tuna-os/bst-ci/.github/workflows/estimate-build.yml@6c24187cf072c0bdfa225c8a89cdf979b1de0526  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    with:
+      image_name: athens
+      bst_target: oci/athens.bst
+      # gnome-build-meta 51.1-69 requires BuildStream >= 2.8; bst-ci's
+      # default image has 2.7. The same digest as the Justfile.
+      bst2_image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
+      num_chunks: '4'
+      history_workflow: build-multirunner.yml
+      # Estimate the plan that the multirunner build runs: only what no
+      # remote cache in buildstream-ci.conf has (tuna-os/bst-ci#154).
+      plan_from_remotes: true
+      # Fail the pull request when it gives junction elements keys that no
+      # remote cache has, for a cause that the allow file does not list
+      # (scripts/alignment_check.py in tuna-os/bst-ci).
+      alignment_fatal: true
+      alignment_allow: .github/dakota-alignment-allow.txt

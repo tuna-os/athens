@@ -11,7 +11,7 @@ build-depends:
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/gettext.bst
 - freedesktop-sdk.bst:components/vala.bst
-- freedesktop-sdk-extra.bst:components/sassc.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/sassc.bst
 - freedesktop-sdk.bst:components/libsoup.bst
 - gnome-build-meta.bst:sdk/libportal.bst
 - freedesktop-sdk.bst:components/libxml2.bst
@@ -19,11 +19,11 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/appstream-minimal.bst
+- deps/appstream-vapi.bst
 - freedesktop-sdk.bst:components/flatpak.bst
 - freedesktop-sdk.bst:components/polkit-gobject.bst
-- deps/gtk-4.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - deps/granite-7.bst

@@ -7,6 +7,11 @@ sources:
 - kind: local
   path: branding/athens
 
+# Shell and coreutils for install-commands; runtime-minimal carries no
+# shell since freedesktop-sdk 26.08.
+build-depends:
+- core/sandbox-tools.bst
+
 depends:
 - gnome-build-meta.bst:freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 

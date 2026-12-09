@@ -24,6 +24,6 @@ depends:
 - freedesktop-sdk.bst:components/vala.bst
 - freedesktop-sdk.bst:components/gdk-pixbuf.bst
 - freedesktop-sdk.bst:components/geoclue-libs.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
 - freedesktop-sdk.bst:components/dbus.bst
 - deps/granite-7.bst

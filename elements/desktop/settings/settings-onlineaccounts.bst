@@ -15,5 +15,5 @@ depends:
 - desktop/settings/switchboard.bst
 - deps/libevolution-minimal.bst
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - deps/granite-7.bst
