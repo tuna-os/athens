@@ -24,6 +24,12 @@ genkey:
     OPENSSL_CONF=/dev/null openssl req -new -x509 -newkey rsa:2048 -keyout mkosi.key -out mkosi.crt \
         -days 730 -subj "/CN=mkosi of root/" -nodes -set_serial "0x40$(openssl rand -hex 19)"
 
+image_name := env("BUILD_IMAGE_NAME", "athens")
+
+# tuna-os/bst-ci commit for scripts/chunkify.sh. Keep it equal to the
+# multirunner-build.yml pin in .github/workflows/build-multirunner.yml.
+bst_ci_commit := "6c24187cf072c0bdfa225c8a89cdf979b1de0526"
+
 build-oci:
     just bst build oci/athens.bst
 
@@ -42,8 +48,95 @@ lint-oci:
     podman run --rm --privileged --pull=never ghcr.io/tuna-os/athens:latest bootc container lint
     podman run --rm -i --pull=never ghcr.io/tuna-os/athens:latest sh -s -- / < scripts/check-image-access.sh
 
+# ── CI path (build-multirunner.yml): export, chunkify, lint ─────────────
 
+# Check out oci/athens.bst, load it into the rootful Podman store as
+# localhost/athens:<tag>, and bind its Chunkah ownership to the image ID in
+# .build-ownership/<image id>/ (projectbluefin/dakota's flow, as in
+# tuna-os/brussels). `just chunkify` reads only that bound manifest.
+# EXPORT_REUSE_CHECKOUT=1 uses an existing .build-out checkout, for CI,
+# which deletes the BuildStream cache before this step.
+export image_tag="latest":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SUDO_CMD=""
+    if [ "$(id -u)" -ne 0 ]; then
+        SUDO_CMD="sudo"
+    fi
+    if [ "${EXPORT_REUSE_CHECKOUT:-0}" = "1" ] && [ -d .build-out ]; then
+        echo "==> Using the existing .build-out checkout"
+    else
+        rm -rf .build-out
+        just bst artifact checkout oci/{{image_name}}.bst --directory /src/.build-out
+    fi
+    rm -rf .build-ownership-source
+    SIDECAR=.build-out/.dakota/ownership-final.json
+    if [ ! -f "$SIDECAR" ] || [ -L "$SIDECAR" ]; then
+        echo "ERROR: oci/{{image_name}}.bst did not produce a regular ownership sidecar" >&2
+        exit 1
+    fi
+    mkdir -p .build-ownership-source
+    cp --no-dereference "$SIDECAR" .build-ownership-source/ownership-oci.json
 
+    echo "==> Loading the OCI image..."
+    IMAGE_ID=$($SUDO_CMD podman pull -q oci:.build-out)
+    IMAGE_ID=${IMAGE_ID#sha256:}
+    if [[ ! "$IMAGE_ID" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "ERROR: Podman returned an invalid image ID: $IMAGE_ID" >&2
+        exit 1
+    fi
+    rm -rf .build-out
+    $SUDO_CMD podman tag "$IMAGE_ID" "{{image_name}}:{{image_tag}}"
+
+    # Check the loaded root against the sidecar and bind the result to the
+    # image ID. Chunkify refuses a manifest that is not bound to its image.
+    OWNERSHIP_DIR=".build-ownership/${IMAGE_ID}"
+    rm -rf "$OWNERSHIP_DIR"
+    mkdir -p "$OWNERSHIP_DIR"
+    MOUNT=$($SUDO_CMD podman image mount "$IMAGE_ID")
+    cleanup_ownership() { $SUDO_CMD podman image umount "$IMAGE_ID" >/dev/null 2>&1 || true; }
+    trap cleanup_ownership EXIT
+    OWNERSHIP_ARCH=$($SUDO_CMD podman image inspect --format '{{"{{"}}.Architecture{{"}}"}}' "$IMAGE_ID")
+    $SUDO_CMD python3 scripts/ownership_metadata.py rebind-exported \
+        --root "$MOUNT" --sidecar .build-ownership-source/ownership-oci.json \
+        --image-id "$IMAGE_ID" --arch "$OWNERSHIP_ARCH" --variant default \
+        --output "$OWNERSHIP_DIR/ownership-final.json" \
+        --manifest "$OWNERSHIP_DIR/fakecap-manifest.tsv"
+    if [ -n "$SUDO_CMD" ]; then
+        $SUDO_CMD chown --reference="$OWNERSHIP_DIR" \
+            "$OWNERSHIP_DIR/ownership-final.json" "$OWNERSHIP_DIR/fakecap-manifest.tsv"
+    fi
+    printf '%s\n' "$IMAGE_ID" > "$OWNERSHIP_DIR/image-id"
+    cleanup_ownership
+    trap - EXIT
+    rm -rf .build-ownership-source
+    echo "==> Export complete: localhost/{{image_name}}:{{image_tag}}"
+
+# Split the exported image into component layers with chunkah, with the
+# shared tuna-os/bst-ci script. BUILD_SKIP_CHUNKIFY=1 skips it.
+chunkify image_ref=("localhost/" + image_name + ":latest"):
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="${HOME}/.cache/bst-ci/{{bst_ci_commit}}"
+    if [ ! -x "$dir/scripts/chunkify.sh" ]; then
+        rm -rf "$dir"; git init -q "$dir"
+        git -C "$dir" fetch -q --depth 1 https://github.com/tuna-os/bst-ci "{{bst_ci_commit}}"
+        git -C "$dir" checkout -q FETCH_HEAD
+    fi
+    "$dir/scripts/chunkify.sh" --project-dir "{{justfile_directory()}}" "{{image_ref}}"
+
+# Check an exported image: bootc's lint, then scripts/check-image-access.sh,
+# which fails on an empty password, a stored root password, a NOPASSWD sudo
+# rule or an autologin. It does not publish anything.
+lint image_ref=("localhost/" + image_name + ":latest"):
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SUDO_CMD=""
+    if [ "$(id -u)" -ne 0 ]; then
+        SUDO_CMD="sudo"
+    fi
+    $SUDO_CMD podman run --rm --privileged --pull=never "{{image_ref}}" bootc container lint
+    $SUDO_CMD podman run --rm -i --pull=never "{{image_ref}}" sh -s -- / < scripts/check-image-access.sh
 
 bst *ARGS:
     #!/usr/bin/env bash

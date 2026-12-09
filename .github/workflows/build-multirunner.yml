@@ -1,0 +1,226 @@
+name: Build Athens (Multi-Runner)
+
+# Athens' image build, laid out as tuna-os/brussels and tuna-os/ohio build:
+# planning, core and parallel dependency chunks run in the shared reusable
+# workflow (tuna-os/bst-ci), which passes their CAS between jobs as zstd
+# tarballs on GHCR. build_final restores that CAS, builds the image, exports
+# and chunkifies it, and pushes it to GHCR. Only a run on `bst` pushes; a
+# branch run builds and stops before the push.
+
+on:
+  schedule:
+    # Daily at 12:00 UTC. Tromso (00:30), ohio (08:00) and brussels (16:00)
+    # use other slots, so the nightlies do not share the org's runners.
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: 'Push the image to GHCR (only a run on bst pushes)'
+        type: boolean
+        default: true
+      num_chunks:
+        description: 'Number of parallel dependency chunks'
+        type: string
+        default: '4'
+
+env:
+  # Names the oci/<name>.bst target, the local export tag, the GHCR image
+  # and the cache-<name>-* CAS artifacts.
+  IMAGE_NAME: athens
+  IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+  BST_TARGET: oci/athens.bst
+  # BuildStream 2.8 (gnome-build-meta 51.1-69 requires it). Keep it equal
+  # to the Justfile and to bst2_image below.
+  BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A build takes hours; queue rather than cancel (brussels #66).
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  multirunner:
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@6c24187cf072c0bdfa225c8a89cdf979b1de0526  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: athens
+      bst_target: oci/athens.bst
+      # Keep this equal to BST2_IMAGE above: bst-ci's default is still
+      # BuildStream 2.7.
+      bst2_image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
+      num_chunks: ${{ inputs.num_chunks || '4' }}
+      core_budget_minutes: "300"
+      # Core and chunks push their CAS when they hit the budget, and the
+      # next run resumes from it. A real build error still fails the job.
+      soft_core_budget: true
+      soft_chunk_budget: true
+      # Leave core's CAS objects out of each chunk archive. build_final
+      # restores core first, then the chunks (tuna-os/bst-ci#152).
+      delta_chunk_archives: true
+      # Plan only the elements that no remote cache in buildstream-ci.conf
+      # has. About 1,040 of 1,280 elements come from Dakota's and GNOME's
+      # caches (tuna-os/bst-ci#154).
+      plan_from_remotes: true
+      # Core builds only what two chunks share; every other element goes to
+      # the one chunk that needs it (tuna-os/bst-ci#155).
+      plan_strategy: single_owner
+
+  build_final:
+    needs: multirunner
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: true
+          swap-storage: true
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: podman pull "$BST2_IMAGE"
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2.0.4
+
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A missing archive costs rebuild time here, never correctness, so a
+      # failed restore warns and carries on.
+      - name: Restore the core and chunk CAS
+        env:
+          MATRIX_KEYS: ${{ needs.multirunner.outputs.matrix_keys }}
+          CACHE_KEYS: ${{ needs.multirunner.outputs.cache_keys }}
+        run: |
+          mkdir -p ~/.cache/buildstream
+          REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          BASE="ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}"
+          scripts/cas-restore-stream.sh "${BASE}-core:latest" \
+            || echo "::warning::core CAS unavailable; build_final rebuilds it"
+          echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
+            CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
+            if { [ -n "$CACHE_KEY" ] && scripts/cas-restore-stream.sh "${BASE}-${chunk}:${CACHE_KEY}"; } \
+               || scripts/cas-restore-stream.sh "${BASE}-${chunk}:latest"; then
+              :
+            else
+              echo "::warning::no CAS for ${chunk}; build_final rebuilds it"
+            fi
+            df -h /
+          done
+
+      - name: Build the image
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+          FINAL_TARGET: ${{ needs.multirunner.outputs.final_target }}
+        run: |
+          mkdir -p logs
+          timeout 300m just bst --log-file /src/logs/build-final.log build "${FINAL_TARGET:-$BST_TARGET}"
+
+      # The CAS and the exported image do not fit on one runner together
+      # (brussels #159). Take the artifact out of the cache, then drop the
+      # cache: everything after this step works from .build-out and Podman.
+      - name: Check out the artifact and free the CAS
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+        run: |
+          rm -rf .build-out
+          just bst artifact checkout "$BST_TARGET" --directory /src/.build-out
+          du -sh .build-out
+          # oci/athens.bst writes the Chunkah ownership sidecar next to the
+          # OCI layout; `just export` and `just chunkify` need it.
+          test -f .build-out/.dakota/ownership-final.json
+          # Removed inside the bst container: that container's root wrote
+          # the cache tree.
+          podman run --rm -v "${HOME}/.cache/buildstream:/cache:rw" "$BST2_IMAGE" \
+            sh -c 'rm -rf /cache/cas /cache/artifacts /cache/sources'
+          df -h /
+
+      - name: Export the OCI image
+        env:
+          EXPORT_REUSE_CHECKOUT: '1'
+        run: just export
+
+      - name: Chunkify and lint
+        run: |
+          just chunkify "localhost/${IMAGE_NAME}:latest"
+          sudo podman image prune -f >/dev/null || true
+          just lint "localhost/${IMAGE_NAME}:latest"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: final-logs-${{ env.IMAGE_NAME }}
+          path: logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Only the default branch publishes. Keep the
+      # (event_name != 'workflow_dispatch' || inputs.push_image) form:
+      # `inputs.push_image != false` is false on a schedule (brussels #213).
+      - name: Login to GHCR (podman)
+        if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push to GHCR
+        id: push
+        if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
+        run: |
+          set -euo pipefail
+          DATE_TAG=$(date -u +%Y%m%d)
+          TAGS="latest ${DATE_TAG} ${GITHUB_SHA}"
+          digestfile="${RUNNER_TEMP}/push-digest"
+          # Push once, then copy that manifest by digest to the other tags.
+          # Each podman push recompresses, so a push per tag gave each tag
+          # its own digest (ohio run 46972032176).
+          command -v skopeo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo; }
+          first=${TAGS%% *}
+          sudo podman tag "localhost/${IMAGE_NAME}:latest" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${first}"
+          pushed=false
+          for i in 1 2 3; do
+            if sudo podman push --compression-format=zstd --digestfile "$digestfile" \
+                 "${IMAGE_REGISTRY}/${IMAGE_NAME}:${first}"; then
+              pushed=true
+              break
+            fi
+            echo "Retry $i..."; sleep 5
+          done
+          [ "$pushed" = true ] || { echo "::error::push of ${first} failed three times"; exit 1; }
+          digest=$(sudo cat "$digestfile")
+          for tag in ${TAGS#* }; do
+            copied=false
+            for i in 1 2 3; do
+              if sudo skopeo copy --preserve-digests \
+                   "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}" \
+                   "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"; then
+                copied=true
+                break
+              fi
+              echo "Retry $i..."; sleep 5
+            done
+            [ "$copied" = true ] || { echo "::error::tagging ${tag} failed three times"; exit 1; }
+          done
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}\` (${TAGS})" >> "$GITHUB_STEP_SUMMARY"

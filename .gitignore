@@ -23,3 +23,9 @@ mkosi.rootpw
 .bst2
 .cache/
 **/__pycache__/
+# `just export` and `just chunkify`
+.build-out/
+.build-ownership/
+.build-ownership-source/
+files/fakecap/fakecap-restore
+logs/
