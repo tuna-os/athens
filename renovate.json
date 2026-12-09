@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>tuna-os/.github"
+  ],
+  "description": "Dependabot updates this repository's Actions. Renovate moves only the tunaOS pin of the brand.",
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The tunaOS commit whose tunaos.toml gives this image its brand. A bump whose brand is unchanged renders the same files and passes tests/test_branding_from_config.py; one that changes the brand fails it until scripts/render-branding.sh is run.",
+      "managerFilePatterns": [
+        "/^branding/tunaos\\.pin$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) currentValue=(?<currentValue>\\S+)\\nTUNAOS_COMMIT=(?<currentDigest>[0-9a-f]{40})"
+      ]
+    }
+  ]
+}

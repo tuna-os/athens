@@ -51,6 +51,10 @@ config:
       fi
 
     - |
+      # The image's name, description and vendor come from tunaos.toml,
+      # through the branding the layer carries (branding/athens.bst).
+      for env in /layer/usr/share/*/sibling-branding.env; do . "$env"; done
+      test -n "${SIBLING_NAME:-}"
       cd "%{install-root}"
       build-oci <<EOF
       mode: oci
@@ -61,13 +65,13 @@ config:
         parent:
           image: /parent
         layer: /layer
-        comment: "Import Athens Pantheon desktop layer"
+        comment: "Import ${SIBLING_NAME} ${SIBLING_DESKTOP} desktop layer"
         config:
           Labels:
             'com.github.containers.toolbox': 'true'
-            'org.opencontainers.image.title': 'Athens'
-            'org.opencontainers.image.description': 'Athens Pantheon desktop image based on GNOME OS'
-            'org.opencontainers.image.vendor': 'TunaOS'
+            'org.opencontainers.image.title': '${SIBLING_NAME}'
+            'org.opencontainers.image.description': '${SIBLING_DESCRIPTION}'
+            'org.opencontainers.image.vendor': '${TUNAOS_PROJECT_NAME}'
             'org.opencontainers.image.licenses': 'GPL-3.0'
             'org.opencontainers.image.url': 'https://github.com/tuna-os/athens'
             'org.opencontainers.image.source': 'https://github.com/tuna-os/athens'
