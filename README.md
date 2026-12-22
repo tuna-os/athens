@@ -32,6 +32,33 @@ Dakota's cache keys, and CI pulls them from `cache.projectbluefin.io`
   or `core/mutter.bst`). Keep a copy only when Pantheon needs another
   version or other build options, and say why in the element.
 
+## Branding
+
+Athens takes its brand from `tunaos.toml` in tuna-os/tunaOS. The
+`[[sibling_images]]` record `athens` gives the name, accent, base and splash.
+`[project]` and `[defaults.branding]` give the project name and the URLs.
+`branding/tunaos.pin` names the tunaOS commit. Renovate moves that pin.
+
+`scripts/render-branding.sh` runs the
+[tunaOS renderer](https://github.com/tuna-os/tunaOS/blob/main/scripts/branding/render-sibling-branding.py)
+at that commit. It writes `files/branding/generated/`. Do not edit those
+files. `elements/os-release.bst` adds the technical keys to the rendered
+os-release. `elements/branding/athens.bst` installs the rest: fastfetch,
+`/etc/issue`, the logo, the TunaOS splash and the runtime check. The OCI
+layer stages both after the GNOME OS stack, so their files replace those of
+GNOME OS.
+
+The icon, the wordmark and the wallpaper are drawn, so they stay in
+`branding/athens/`. The Athens icon replaces the logo under its icon names.
+
+To change the brand, edit `tunaos.toml` in tunaOS. Then move the pin and run
+`scripts/render-branding.sh`. `tests/test_branding_from_config.py` fails when
+the files differ from the pinned config. It also runs
+`scripts/check-branding-hardcodes.sh`, which fails on a brand value outside
+the generated files. The image prints `TUNAOS_BRANDING_OK` or
+`TUNAOS_BRANDING_FAIL` on the console at each boot. No boot test reads it
+yet, because Athens has no boot recipe.
+
 ## Build locally
 
 Requirements:
