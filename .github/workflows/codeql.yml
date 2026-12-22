@@ -1,0 +1,48 @@
+name: CodeQL
+
+# Python (scripts/, plugins/, tests/) and the workflows themselves. The rest
+# of the repository is BuildStream elements, which CodeQL does not read.
+
+on:
+  push:
+    branches: [bst]
+  pull_request:
+    branches: [bst]
+    paths:
+      - '**.py'
+      - '.github/workflows/**'
+  schedule:
+    - cron: '50 7 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      security-events: write # upload the result to code scanning
+      contents: read
+      actions: read # the actions language reads workflow metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+
+      - uses: github/codeql-action/analyze@v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
