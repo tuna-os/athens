@@ -221,7 +221,7 @@ jobs:
       - name: Chunkify and lint
         run: |
           just chunkify "localhost/${IMAGE_NAME}:latest"
-          sudo podman image prune -f >/dev/null || true
+          sudo podman image prune -f
           just lint "localhost/${IMAGE_NAME}:latest"
 
       - name: Upload build logs
