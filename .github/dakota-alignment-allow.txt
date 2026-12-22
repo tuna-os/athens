@@ -1,0 +1,64 @@
+# Causes of junction cache misses that Athens accepts.
+#
+# scripts/alignment_check.py in tuna-os/bst-ci reads this file. Each line is
+# an element name or an fnmatch pattern. A cause that is not listed here is
+# a change that moved Athens away from projectbluefin/dakota's graph: fix it,
+# or add it here with the reason.
+
+# The image parent. Athens layers Pantheon on gnome-build-meta's GNOME OS
+# image (oci/gnomeos/image.bst), as tuna-os/brussels does. Dakota builds its
+# own base and never builds these OCI, signing and boot-key elements, so no
+# cache has them. The 0100 gnome-build-meta patch (generated boot keys,
+# GNOME MR 4289) also changes the boot-key elements: without it
+# gnome-build-meta does not resolve, because the key files are not in its
+# tree.
+gnome-build-meta.bst:oci/*
+gnome-build-meta.bst:gnomeos/*
+gnome-build-meta.bst:sdk/os-release.bst
+gnome-build-meta.bst:gnomeos-deps/plymouth-gnome-theme.bst
+freedesktop-sdk.bst:oci/*
+freedesktop-sdk.bst:vm/config/*
+freedesktop-sdk.bst:integration/extra-fs.bst
+freedesktop-sdk.bst:components/flatpak-minimal-image.bst
+freedesktop-sdk.bst:components/_private/sbsigntools.bst
+freedesktop-sdk.bst:components/_private/fwupd-efi.bst
+freedesktop-sdk.bst:components/libjcat.bst
+freedesktop-sdk.bst:components/udisks.bst
+
+# The kernel. Dakota's kernel trusts Dakota's Secure Boot module key
+# (core/linux-module-cert.bst). Athens uses GNOME's module certificate
+# element instead, so the kernel and its module signing tool rebuild here.
+freedesktop-sdk.bst:components/linux.bst
+freedesktop-sdk.bst:components/sign-file.bst
+
+# GNOME core apps and their libraries. The GNOME OS parent image includes
+# them; Dakota drops them with its core/meta-gnome-core-apps.bst override.
+# Whether Athens keeps them next to the Pantheon apps is a product choice
+# for a later change.
+gnome-build-meta.bst:core/*
+gnome-build-meta.bst:core-deps/mm-common.bst
+gnome-build-meta.bst:core-deps/grilo.bst
+gnome-build-meta.bst:core-deps/catch2.bst
+gnome-build-meta.bst:core-deps/gnome-app-list.bst
+gnome-build-meta.bst:core-deps/gtk-vnc.bst
+gnome-build-meta.bst:core-deps/libshumate.bst
+gnome-build-meta.bst:core-deps/mpc.bst
+gnome-build-meta.bst:core-deps/snapd-glib.bst
+gnome-build-meta.bst:core-deps/vorbis-tools.bst
+gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/nodejs.bst
+gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/sane-backends.bst
+# Dakota replaces the shell distrobox with its Go build (bluefin/distrobox.bst).
+gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/distrobox.bst
+
+# Dakota's override elements, copied unchanged. BuildStream puts the
+# project name in each dependency's key, and this project is "athens", not
+# Dakota's "bluefin". So the elements above these overrides get their own
+# keys, even with the same files.
+core/dnsmasq.bst
+core/mesa-default.bst
+gnomeos-deps/bootc.bst
+
+# Pantheon needs the settings, wallpaper, appchooser and lockdown portals
+# of xdg-desktop-portal-gtk, which gnome-build-meta builds off. Pantheon's own
+# portal has no Settings interface. See the element.
+deps/xdg-desktop-portal-gtk.bst

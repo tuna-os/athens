@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-daemon.git
   track: main
-  ref: 8.5.0-39-gc7873e24f4e0da8d5c9f814e7ce579a92cd5fdd9
+  ref: 8.5.0-42-gdc993d93cde633ba43e0df5f09f08b802426b030
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
@@ -24,6 +24,6 @@ depends:
 - freedesktop-sdk.bst:components/vala.bst
 - freedesktop-sdk.bst:components/gdk-pixbuf.bst
 - freedesktop-sdk.bst:components/geoclue-libs.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
 - freedesktop-sdk.bst:components/dbus.bst
 - deps/granite-7.bst

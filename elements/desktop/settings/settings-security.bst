@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-security-privacy
   track: main
-  ref: 8.0.2-20-g117468c632315b190a96d07e18a161090a8c6f85
+  ref: 8.0.2-23-g15142e14f3d88c640a54f570acfe4c37bff46a3e
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
@@ -15,6 +15,6 @@ build-depends:
 depends:
 - desktop/settings/switchboard.bst
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
-- deps/libadwaita.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - deps/granite-7.bst

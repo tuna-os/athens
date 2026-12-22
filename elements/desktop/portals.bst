@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/portals.git
   track: main
-  ref: 8.2.0-32-g4303df133c813f24c9334882fa46c209a0fda5ec
+  ref: 8.2.0-53-g9d6fd99e69ebb37279d0395e2cc83e6a11f80f26
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
@@ -15,10 +15,10 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - gnome-build-meta.bst:core-deps/vte.bst
 - freedesktop-sdk.bst:components/systemd.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - deps/pantheon-wayland.bst
 - deps/granite-7.bst

@@ -4,14 +4,14 @@ sources:
 - kind: git_repo
   url: github:elementary/monitor.git
   track: main
-  ref: 8.0.1-172-ga1cdf123f92cbbdcf3ca3d5409b92fafc66c0e11
+  ref: 8.0.1-179-g93b8c07df03a3180188cd092ccee83935e9b8f4f
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/gettext.bst
 - freedesktop-sdk.bst:components/vala.bst
-- freedesktop-sdk-extra.bst:components/sassc.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/sassc.bst
 - freedesktop-sdk.bst:components/libsoup.bst
 - gnome-build-meta.bst:core-deps/libgtop.bst
 - gnome-build-meta.bst:sdk/libportal.bst
@@ -26,8 +26,8 @@ depends:
 - freedesktop-sdk.bst:components/flatpak.bst
 - freedesktop-sdk.bst:components/pciutils.bst
 - deps/liblivechart.bst
-- deps/gtk-4.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - deps/granite-7.bst

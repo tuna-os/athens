@@ -9,6 +9,56 @@ components and recipe basis retain their upstream names and attribution.
 
 Athens is TunaOS's Pantheon-based BuildStream recipe. Its initial recipe and image-build setup are adapted from [JumpyVi's `elementary-build-meta`](https://github.com/jumpyvi/elementary-build-meta); this is not an original TunaOS implementation. Upstream Elementary/Pantheon components retain their own names, licenses, and attribution. See [LICENSE](LICENSE) and the pinned source definitions under `elements/`.
 
+Athens is a hard fork. It does not track `elementary-build-meta` any more.
+
+## Dakota junctions and caches
+
+Athens uses the same freedesktop-sdk and gnome-build-meta junctions as
+[projectbluefin/dakota](https://github.com/projectbluefin/dakota): the same
+refs, options, overrides and patch queues. Then most junction elements have
+Dakota's cache keys, and CI pulls them from `cache.projectbluefin.io`
+(`buildstream-ci.conf`) instead of building them.
+
+- `follow-dakota.yml` runs each day. It opens a pull request that moves the
+  junctions to Dakota's newest green `testing` build.
+- Athens' own gnome-build-meta patches are numbered 0100 and up. The sync
+  keeps them.
+- `estimate-build.yml` comments on each pull request with the elements that
+  no cache has and the build time they cost.
+- `.github/dakota-alignment-allow.txt` lists the differences from Dakota that
+  Athens needs, with the reason for each. A new difference makes junction
+  elements rebuild. Fix it, or add it to the file with a reason.
+- Use gnome-build-meta's element when it has one (for example `sdk/gtk.bst`
+  or `core/mutter.bst`). Keep a copy only when Pantheon needs another
+  version or other build options, and say why in the element.
+
+## Branding
+
+Athens takes its brand from `tunaos.toml` in tuna-os/tunaOS. The
+`[[sibling_images]]` record `athens` gives the name, accent, base and splash.
+`[project]` and `[defaults.branding]` give the project name and the URLs.
+`branding/tunaos.pin` names the tunaOS commit. Renovate moves that pin.
+
+`scripts/render-branding.sh` runs the
+[tunaOS renderer](https://github.com/tuna-os/tunaOS/blob/main/scripts/branding/render-sibling-branding.py)
+at that commit. It writes `files/branding/generated/`. Do not edit those
+files. `elements/os-release.bst` adds the technical keys to the rendered
+os-release. `elements/branding/athens.bst` installs the rest: fastfetch,
+`/etc/issue`, the logo, the TunaOS splash and the runtime check. The OCI
+layer stages both after the GNOME OS stack, so their files replace those of
+GNOME OS.
+
+The icon, the wordmark and the wallpaper are drawn, so they stay in
+`branding/athens/`. The Athens icon replaces the logo under its icon names.
+
+To change the brand, edit `tunaos.toml` in tunaOS. Then move the pin and run
+`scripts/render-branding.sh`. `tests/test_branding_from_config.py` fails when
+the files differ from the pinned config. It also runs
+`scripts/check-branding-hardcodes.sh`, which fails on a brand value outside
+the generated files. The image prints `TUNAOS_BRANDING_OK` or
+`TUNAOS_BRANDING_FAIL` on the console at each boot. No boot test reads it
+yet, because Athens has no boot recipe.
+
 ## Build locally
 
 Requirements:
@@ -62,7 +112,10 @@ disk image or push to a registry.
 
 BuildStream elements can also be inspected or built directly inside the pinned
 container with `just bst show oci/athens.bst` or
-`just bst build oci/athens.bst`.
+`just bst build oci/athens.bst`. Add
+`BST_FLAGS="--config /src/buildstream-ci.conf"` to pull from the same remote
+caches as CI. The container has BuildStream 2.8, which gnome-build-meta
+requires.
 
 ## Validation and status
 
@@ -72,6 +125,18 @@ product-contract tests, and read-only BuildStream graph validation for
 image or prove boot/install/deployment behavior. The OCI bootc path is
 experimental and local-only; the local lint recipe has not been run, nor has
 the image been tested through bootc installation/update flows.
+
+To run the contract tests and YAML lint locally (Python 3 standard library and
+`git`; yamllint 1.37.1 is the version `test.yml` installs):
+
+```bash
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+python3 -m pip install yamllint==1.37.1
+yamllint -d relaxed .
+```
+
+Install yamllint in a virtual environment if your system Python refuses
+`pip install`.
 
 Pull requests and pushes to `bst` also run `actions-security.yml`, which checks
 the workflows themselves:

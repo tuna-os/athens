@@ -12,13 +12,13 @@ build-depends:
 - freedesktop-sdk.bst:components/vala.bst
 - freedesktop-sdk.bst:components/gobject-introspection.bst
 - gnome-build-meta.bst:sdk/json-glib.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - deps/granite-7.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - freedesktop-sdk.bst:components/libxkbcommon.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - deps/pantheon-wayland.bst

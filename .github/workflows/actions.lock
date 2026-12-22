@@ -6,6 +6,8 @@ workflows:
     '.github/workflows/actions-security.yml':
         - 'actions/checkout@v7.0.1'
         - 'zizmorcore/zizmor-action@v0.8.1'
+    '.github/workflows/estimate-build.yml': []
+    '.github/workflows/follow-dakota.yml': []
     '.github/workflows/test.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/gala.git
   track: main
-  ref: 8.6.2-41-g00ad9d06b45126cefe23ee50a100c7706154d8b8
+  ref: 8.6.2-80-g6c6e05ef753914146d8c5fd35ff58a53dd63ee43
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
@@ -26,12 +26,12 @@ depends:
 - freedesktop-sdk.bst:components/gsettings-desktop-schemas.bst
 - freedesktop-sdk.bst:components/glib.bst
 - freedesktop-sdk.bst:components/sqlite.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - freedesktop-sdk.bst:components/gtk3.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - gnome-build-meta.bst:sdk/libgee.bst
 - gnome-build-meta.bst:core/gnome-desktop.bst
-- desktop/mutter.bst
+- gnome-build-meta.bst:core/mutter.bst
 - gnome-build-meta.bst:core-deps/libhandy.bst
 - deps/granite-6.bst
 - deps/granite-7.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-sound.git
   track: main
-  ref: 8.0.3-24-g484ee80b3c79e5522bc54b13d378520243e2fbef
+  ref: 8.0.3-27-gebdde53965188df88952c58ca3fc4d04baa4b7bb
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
@@ -18,6 +18,6 @@ depends:
 - gnome-build-meta.bst:core-deps/libcanberra.bst
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
 - deps/libgexiv14.bst
-- deps/libadwaita.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - deps/granite-7.bst

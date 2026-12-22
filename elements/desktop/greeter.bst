@@ -4,10 +4,8 @@ sources:
 - kind: git_repo
   url: github:elementary/greeter.git
   track: main
-  ref: 8.1.2-51-g2eb38368c78b7d35877c3493f627c9666db68cea
-- kind: patch_queue
-  path: patches/greeter
-  
+  ref: 8.1.2-64-g824e7553d29a7437df18888f64446b86725e7728
+
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/pkg-config.bst
@@ -26,7 +24,7 @@ depends:
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
 - desktop/lightdm.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/libadwaita.bst
-- desktop/mutter.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:core/mutter.bst
 - gnome-build-meta.bst:core-deps/libhandy.bst
 - deps/granite-7.bst

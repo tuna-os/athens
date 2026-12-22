@@ -1,0 +1,5 @@
+# Generated from tunaos.toml ([[sibling_images]] athens branding.plymouth).
+[Daemon]
+Theme=tunaos
+ShowDelay=0
+DeviceTimeout=8
