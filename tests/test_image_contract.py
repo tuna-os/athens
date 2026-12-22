@@ -49,6 +49,17 @@ class AthensImageContractTests(unittest.TestCase):
         self.assertFalse(list(update_dir.glob("*.transfer")))
         self.assertFalse(signing_key.exists())
 
+    def test_git_crates_use_the_alias_that_git_mirrors_gives(self) -> None:
+        # cargo2 registers the `repo` of the ref but fetches the mirrored URL.
+        # When the two differ, BuildStream stops with "URL was not seen at
+        # configure time" (run 51136109270). `track` writes the alias itself.
+        config = (ROOT / "project.conf").read_text(encoding="utf-8")
+        mirrored = re.findall(r"^ {8}(https://\S+): \"\w+:\"$", config, re.MULTILINE)
+        self.assertIn("https://github.com/", mirrored)
+        for path in (ROOT / "elements").rglob("*.bst"):
+            for repo in re.findall(r"^\s+repo: (\S+)$", path.read_text(encoding="utf-8"), re.MULTILINE):
+                self.assertFalse(repo.startswith(tuple(mirrored)), f"{path.name}: {repo}")
+
     def test_bootc_oci_target_uses_athens_layer_and_gnomeos_parent(self) -> None:
         target = (ROOT / "elements/oci/athens.bst").read_text(encoding="utf-8")
         layer = (ROOT / "elements/oci/layers/athens.bst").read_text(encoding="utf-8")
