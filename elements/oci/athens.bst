@@ -50,6 +50,15 @@ config:
     - |
       systemd-sysusers --root /layer
 
+    # gnome-build-meta's oci/gnomeos/stack.bst brings freedesktop-sdk's
+    # vm/config/sudo-nopasswd.bst, a rule for test VMs, in the parent image
+    # and in this layer. Empty the file here: a whiteout breaks `podman pull`
+    # (brussels run 46247113959), and the layer's file replaces the parent's.
+    # vm/config/sudo.bst already gives wheel sudo with a password.
+    - |
+      test -f /layer/etc/sudoers.d/wheel
+      echo '# Emptied by Athens: sudo asks for a password.' >/layer/etc/sudoers.d/wheel-nopasswd
+
     - |
       glib-compile-schemas /layer/usr/share/glib-2.0/schemas
 
