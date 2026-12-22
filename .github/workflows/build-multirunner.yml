@@ -23,16 +23,15 @@ on:
         type: string
         default: '4'
       runner:
-        # `runs-on` puts core and build_final on the 16-CPU `bst-amd64` AWS
-        # pool (tuna-os/ci .github/runs-on.yml). `default` does what the
-        # repository variable BST_RUNNER says, as the schedule does; without
-        # it, GitHub-hosted. If the pool does not answer, the jobs stay
+        # Every build is GitHub-hosted unless a dispatch asks for `runs-on`,
+        # which puts core and build_final on the 16-CPU `bst-amd64` AWS pool.
+        # BuildStream stays off AWS until wave 2 of tuna-os/ci
+        # docs/decisions/0004. If the pool does not answer, the jobs stay
         # queued: cancel the run and dispatch it with `hosted`.
         description: 'Where core and build_final run (runs-on = AWS pool)'
         type: choice
-        default: default
+        default: hosted
         options:
-          - default
           - hosted
           - runs-on
 
@@ -57,7 +56,7 @@ permissions:
 
 jobs:
   multirunner:
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@9388452a98b9108af98c2d4bba03e89024ae866e  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     permissions:
       contents: read
       packages: write
@@ -70,8 +69,7 @@ jobs:
       num_chunks: ${{ inputs.num_chunks || '4' }}
       core_budget_minutes: "300"
       core_runner_label: >-
-        ${{ (inputs.runner == 'runs-on'
-        || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
+        ${{ inputs.runner == 'runs-on'
         && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
       # Core and chunks push their CAS when they hit the budget, and the
       # next run resumes from it. A real build error still fails the job.
@@ -96,8 +94,7 @@ jobs:
     # Ubuntu 26.04 on AWS too: podman 4.9 of the pool's default 24.04 made
     # the exported root fail the ownership check (brussels run 51039172911).
     runs-on: >-
-      ${{ (inputs.runner == 'runs-on'
-      || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
+      ${{ inputs.runner == 'runs-on'
       && format('runs-on={0}/runner=bst-amd64/image=ubuntu26-full-x64', github.run_id) || 'ubuntu-26.04' }}
     timeout-minutes: 360
     permissions:
