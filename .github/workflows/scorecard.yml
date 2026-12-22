@@ -1,0 +1,27 @@
+name: Scorecard
+
+# Weekly supply-chain check (branch protection, pinned actions, SAST) with the
+# shared workflow of tuna-os/.github. It informs; it is not a required check.
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: '40 7 * * 1'
+  push:
+    branches: [bst]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scorecard:
+    uses: tuna-os/.github/.github/workflows/reusable-scorecard.yml@2f26871525d066e61d2d73b9f3b46f518d681776 # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    permissions:
+      security-events: write # upload the result to code scanning
+      id-token: write # the action signs its result
+      contents: read
+      actions: read
