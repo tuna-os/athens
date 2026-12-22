@@ -1,0 +1,6 @@
+# actionlint predates the GitHub-hosted ubuntu-26.04 image, so it rejects
+# the label as unknown. Declare it here until an actionlint release ships
+# it (the same file as tuna-os/brussels).
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

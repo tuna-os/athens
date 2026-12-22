@@ -56,8 +56,8 @@ To change the brand, edit `tunaos.toml` in tunaOS. Then move the pin and run
 the files differ from the pinned config. It also runs
 `scripts/check-branding-hardcodes.sh`, which fails on a brand value outside
 the generated files. The image prints `TUNAOS_BRANDING_OK` or
-`TUNAOS_BRANDING_FAIL` on the console at each boot. No boot test reads it
-yet, because Athens has no boot recipe.
+`TUNAOS_BRANDING_FAIL` on the console at each boot. The boot gate of
+`build-multirunner.yml` needs `TUNAOS_BRANDING_OK`.
 
 ## Build locally
 
@@ -110,6 +110,15 @@ The target layers only Athens's Pantheon/codecs content over the GNOME OS OCI
 base runtime and sets the `containers.bootc` image label. It does not produce a
 disk image or push to a registry.
 
+To follow the CI path locally instead (rootful Podman, so it uses `sudo`):
+
+```bash
+just build-oci
+just export      # localhost/athens:latest and its ownership manifest
+just chunkify    # component layers; BUILD_SKIP_CHUNKIFY=1 skips it
+just lint
+```
+
 BuildStream elements can also be inspected or built directly inside the pinned
 container with `just bst show oci/athens.bst` or
 `just bst build oci/athens.bst`. Add
@@ -121,10 +130,53 @@ requires.
 
 Pull requests run YAML/action lint, structural BuildStream lint,
 product-contract tests, and read-only BuildStream graph validation for
-`x86_64` and `aarch64`. CI validates the graph; it does not compile either full
-image or prove boot/install/deployment behavior. The OCI bootc path is
-experimental and local-only; the local lint recipe has not been run, nor has
-the image been tested through bootc installation/update flows.
+`x86_64` and `aarch64`. The OCI image has not been tested through bootc
+installation or update flows.
+
+### CI build and publish
+
+`build-multirunner.yml` builds the OCI image each day, and on manual
+dispatch. It uses the shared tuna-os/bst-ci workflow, as Brussels and Ohio do:
+
+- A planning job lists the elements that no remote cache has. Core and
+  parallel chunk jobs build them and pass their CAS on GHCR.
+- `build_final` restores that CAS, builds `oci/athens.bst`, and runs
+  `just export`, `just chunkify` and `just lint`.
+- Only a run on `bst` pushes to `ghcr.io/tuna-os/athens`. A branch run builds
+  and stops before the push.
+- The push goes to the tag `candidate`. `boot_gate` installs that digest to a
+  disk and boots it under UEFI with tunaOS's `scripts/corral-boot-gate.sh`.
+  It passes when the Pantheon greeter is up
+  (`files/boot-contract/athens-boot-contract`) and the image prints
+  `TUNAOS_BRANDING_OK`.
+- `publish` moves `testing`, `testing-<date>` and the commit tag to the digest
+  when it is signed and the boot gate passed. There is no `latest` or `stable`
+  tag.
+- Builds run on GitHub's runners. Only a dispatch with `runner=runs-on` runs
+  core and `build_final` on the AWS pool
+  `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md),
+  once tuna-os/ci decision 0004 allows it for BuildStream.
+
+`just chunkify` runs bst-ci's `scripts/chunkify.sh`. It splits the image
+into component layers with chunkah. The component of each file comes from
+the build: `oci/chunkah/athens.bst` uses Dakota's `chunkah-ownership`
+plugin, and `just export` binds the result to the image ID. The plugin,
+`scripts/ownership_metadata.py` and `files/fakecap/fakecap-restore.c` are
+copies of Dakota's files, and `follow-dakota.yml` keeps them the same.
+
+The `sign` job signs each pushed digest with cosign, without a key, and then
+verifies it. To check an image yourself:
+
+```bash
+cosign verify ghcr.io/tuna-os/athens:testing \
+  --certificate-identity https://github.com/tuna-os/athens/.github/workflows/build-multirunner.yml@refs/heads/bst \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+`track-bst-sources.yml` moves the refs of the elements under
+`elements/desktop` and `elements/deps` each day, in one pull request.
+`run-report.yml` reports where each build spent its time. Installer and
+promotion workflows are not set up yet.
 
 To run the contract tests and YAML lint locally (Python 3 standard library and
 `git`; yamllint 1.37.1 is the version `test.yml` installs):
@@ -166,8 +218,8 @@ template in the default `snakeoil` mode. No signing key is committed or used for
 production signing; this does not establish a distributable secure-boot trust
 contract.
 
-Release publication, Athens update feeds, and production signing are not
-configured. The inherited Elementary systemd-sysupdate sources and signing key
+Release publication, Athens update feeds, and Secure Boot signing with a
+production key are not configured. The inherited Elementary systemd-sysupdate sources and signing key
 are intentionally excluded from the active Mkosi image until Athens has an
 approved update endpoint and trust contract. Do not distribute generated
 images as production releases.

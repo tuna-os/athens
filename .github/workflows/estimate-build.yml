@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   estimate:
-    uses: tuna-os/bst-ci/.github/workflows/estimate-build.yml@6c24187cf072c0bdfa225c8a89cdf979b1de0526  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    uses: tuna-os/bst-ci/.github/workflows/estimate-build.yml@9388452a98b9108af98c2d4bba03e89024ae866e  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     permissions:
       contents: read
       actions: read

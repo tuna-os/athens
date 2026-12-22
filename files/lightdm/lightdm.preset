@@ -1,0 +1,5 @@
+# gnome-build-meta's 80-gnome.preset enables GDM, which the GNOME OS runtime
+# under Athens carries. Both units are display-manager.service, so only one
+# may be enabled. The first matching line wins, and this file sorts first.
+enable lightdm.service
+disable gdm.service

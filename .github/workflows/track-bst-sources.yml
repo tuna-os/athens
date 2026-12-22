@@ -1,0 +1,112 @@
+name: Track BuildStream Sources
+
+# Moves the source refs of Athens' own elements (the Pantheon desktop under
+# elements/desktop and its libraries under elements/deps) to their newest
+# upstream version, and opens one pull request with the result.
+#
+# The freedesktop-sdk and gnome-build-meta junctions are not tracked here:
+# follow-dakota.yml keeps them on projectbluefin/dakota's pins, and tracking
+# them upstream would move them away from Dakota's cache.
+#
+# A pull request made with the default GITHUB_TOKEN starts no CI, so the
+# Create PR step uses the BST_BOT_TOKEN organisation secret.
+
+on:
+  schedule:
+    # Daily at 03:00 UTC, before the 12:00 build.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: track-bst-sources
+  cancel-in-progress: false
+
+env:
+  # Keep it equal to the Justfile and build-multirunner.yml.
+  BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
+  TRACK_PATHS: elements/desktop elements/deps
+  BRANCH: auto/track-elements
+  TITLE: 'chore(deps): track element sources'
+
+jobs:
+  track:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      # No token stays in .git/config: `just bst` mounts this checkout into
+      # the bst2 container, which runs privileged and fetches from every
+      # upstream. The Create PR step gives git the token for its push only.
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Pull BuildStream container image
+        run: podman pull "$BST2_IMAGE"
+
+      - name: Track sources
+        run: |
+          # Elements with a git or tar source; stacks have nothing to track.
+          # TRACK_PATHS and TARGETS are word lists.
+          # shellcheck disable=SC2086
+          TARGETS=$(grep -rl --include='*.bst' -E '^- kind: (git_repo|tar|git)$' $TRACK_PATHS \
+            | sed 's#^elements/##' | sort | tr '\n' ' ')
+          echo "Tracking: $TARGETS"
+          # shellcheck disable=SC2086
+          BST_FLAGS=--no-interactive just bst source track $TARGETS
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if git diff --quiet -- elements/; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "No source updates."
+            exit 0
+          fi
+          # bst source track can rewrite a ref's format without changing its
+          # commit; treat the same set of commit IDs as no change.
+          CHANGED=false
+          for f in $(git diff --name-only -- elements/); do
+            OLD_SHAS=$(git show "HEAD:$f" 2>/dev/null | grep -oP '^\s*ref:\s+\K\S+' | grep -oP '[0-9a-f]{40}$' | sort || true)
+            NEW_SHAS=$(grep -oP '^\s*ref:\s+\K\S+' "$f" | grep -oP '[0-9a-f]{40}$' | sort || true)
+            if [ -z "$OLD_SHAS" ] || [ "$OLD_SHAS" != "$NEW_SHAS" ]; then
+              CHANGED=true
+              break
+            fi
+          done
+          echo "has_changes=${CHANGED}" >> "$GITHUB_OUTPUT"
+          git diff --stat -- elements/
+
+      - name: Create PR
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BST_BOT_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add elements/
+          git commit -m "$TITLE"
+          # git asks gh for the token in GH_TOKEN; nothing is written to disk.
+          gh auth setup-git
+          git push --force-with-lease origin "$BRANCH"
+          {
+            echo "Automated \`bst source track\` of ${TRACK_PATHS}."
+            echo
+            echo '```'
+            git show --stat --format= HEAD
+            echo '```'
+          } > "${RUNNER_TEMP}/pr-body.md"
+          EXISTING=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number' || echo "")
+          if [ -n "$EXISTING" ]; then
+            gh pr edit "$EXISTING" --title "$TITLE" --body-file "${RUNNER_TEMP}/pr-body.md"
+          else
+            gh pr create --title "$TITLE" --body-file "${RUNNER_TEMP}/pr-body.md" --base bst --head "$BRANCH"
+          fi

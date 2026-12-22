@@ -1,0 +1,62 @@
+#!/usr/bin/bash
+# The desktop contract of Athens, for the boot gate. tunaOS's
+# scripts/corral-boot-gate.sh installs the image, boots it and waits for
+# TUNAOS_DESKTOP_CONTRACT_OK or TUNAOS_DESKTOP_CONTRACT_FAIL on the console.
+#
+# It passes when the Pantheon greeter is on the seat: LightDM (not GDM) is the
+# display manager, it did not restart while this script watched it, and the
+# greeter program runs. Every failed check is printed, then one verdict line.
+#
+# ATHENS_CONTRACT_ROOT reads a fixture tree; commands come from PATH.
+set -uo pipefail
+
+R="${ATHENS_CONTRACT_ROOT:-}"
+WAIT="${ATHENS_CONTRACT_WAIT:-180}"
+SETTLE="${ATHENS_CONTRACT_SETTLE:-20}"
+GREETER=io.elementary.greeter
+failed=()
+
+fail() {
+	failed+=("$1")
+	echo "  FAIL: [$1] $2"
+}
+
+greeter_runs() {
+	local exe
+	for exe in "$R"/proc/[0-9]*/exe; do
+		[[ "$(readlink "$exe" 2>/dev/null)" == */"$GREETER" ]] && return 0
+	done
+	return 1
+}
+
+[[ -s "$R/usr/share/wayland-sessions/pantheon-wayland.desktop" ]] ||
+	fail session "no pantheon-wayland session is installed"
+
+dm="$(systemctl show -P Id display-manager.service 2>/dev/null)"
+[[ "$dm" == lightdm.service ]] ||
+	fail display-manager "display-manager.service is '${dm:-absent}', not lightdm.service"
+
+deadline=$((SECONDS + WAIT))
+until greeter_runs || ((SECONDS >= deadline)); do sleep 1; done
+
+if ! greeter_runs; then
+	fail greeter "${GREETER} did not start within ${WAIT}s"
+	journalctl -b -u lightdm.service --no-pager -n 40 2>/dev/null || true
+	tail -n 40 "$R"/var/log/lightdm/*.log 2>/dev/null || true
+else
+	# A greeter that crashes and comes back is not a working desktop.
+	before="$(systemctl show -P NRestarts lightdm.service 2>/dev/null)"
+	sleep "$SETTLE"
+	after="$(systemctl show -P NRestarts lightdm.service 2>/dev/null)"
+	[[ "$before" == "$after" ]] || fail restarts "LightDM restarted (${before} -> ${after})"
+	[[ "$(systemctl is-active lightdm.service 2>/dev/null)" == active ]] ||
+		fail lightdm "lightdm.service is not active"
+	greeter_runs || fail greeter "${GREETER} stopped within ${SETTLE}s"
+fi
+
+if ((${#failed[@]})); then
+	reasons="$(IFS=,; echo "${failed[*]}")"
+	echo "TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed=${reasons}"
+	exit 1
+fi
+echo "TUNAOS_DESKTOP_CONTRACT_OK desktop=pantheon experience=athens/greeter"

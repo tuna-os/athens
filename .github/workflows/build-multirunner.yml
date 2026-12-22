@@ -1,0 +1,434 @@
+name: Build Athens (Multi-Runner)
+
+# Athens' image build, laid out as tuna-os/brussels and tuna-os/ohio build:
+# planning, core and parallel dependency chunks run in the shared reusable
+# workflow (tuna-os/bst-ci), which passes their CAS between jobs as zstd
+# tarballs on GHCR. build_final restores that CAS, builds the image, exports
+# and chunkifies it, and pushes it to GHCR as `candidate`. sign signs that
+# digest, boot_gate installs and boots it, and publish moves the `testing`
+# tags only when both pass (the owner's decision in tuna-os/tunaOS#5087).
+# Only a run on `bst` pushes; a branch run builds and stops before the push.
+
+on:
+  schedule:
+    # Daily at 12:00 UTC. Tromso (00:30), ohio (08:00) and brussels (16:00)
+    # use other slots, so the nightlies do not share the org's runners.
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: 'Push the image to GHCR (only a run on bst pushes)'
+        type: boolean
+        default: true
+      num_chunks:
+        description: 'Number of parallel dependency chunks'
+        type: string
+        default: '4'
+      runner:
+        # Every build is GitHub-hosted unless a dispatch asks for `runs-on`,
+        # which puts core and build_final on the 16-CPU `bst-amd64` AWS pool.
+        # BuildStream stays off AWS until wave 2 of tuna-os/ci
+        # docs/decisions/0004. If the pool does not answer, the jobs stay
+        # queued: cancel the run and dispatch it with `hosted`.
+        description: 'Where core and build_final run (runs-on = AWS pool)'
+        type: choice
+        default: hosted
+        options:
+          - hosted
+          - runs-on
+
+env:
+  # Names the oci/<name>.bst target, the local export tag, the GHCR image
+  # and the cache-<name>-* CAS artifacts.
+  IMAGE_NAME: athens
+  IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+  BST_TARGET: oci/athens.bst
+  # BuildStream 2.8 (gnome-build-meta 51.1-69 requires it). Keep it equal
+  # to the Justfile and to bst2_image below.
+  BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A build takes hours; queue rather than cancel (brussels #66).
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  multirunner:
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@9388452a98b9108af98c2d4bba03e89024ae866e  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image_name: athens
+      bst_target: oci/athens.bst
+      # Keep this equal to BST2_IMAGE above: bst-ci's default is still
+      # BuildStream 2.7.
+      bst2_image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
+      num_chunks: ${{ inputs.num_chunks || '4' }}
+      core_budget_minutes: "300"
+      core_runner_label: >-
+        ${{ inputs.runner == 'runs-on'
+        && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
+      # Core and chunks push their CAS when they hit the budget, and the
+      # next run resumes from it. A real build error still fails the job.
+      soft_core_budget: true
+      soft_chunk_budget: true
+      # Leave core's CAS objects out of each chunk archive. build_final
+      # restores core first, then the chunks (tuna-os/bst-ci#152).
+      delta_chunk_archives: true
+      # Plan only the elements that no remote cache in buildstream-ci.conf
+      # has. About 1,040 of 1,280 elements come from Dakota's and GNOME's
+      # caches (tuna-os/bst-ci#154).
+      plan_from_remotes: true
+      # Core builds only what two chunks share; every other element goes to
+      # the one chunk that needs it (tuna-os/bst-ci#155).
+      plan_strategy: single_owner
+      # Start the elements that need nothing from core beside core.
+      early_chunks: true
+
+  build_final:
+    needs: multirunner
+    if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    # Ubuntu 26.04 on AWS too: podman 4.9 of the pool's default 24.04 made
+    # the exported root fail the ownership check (brussels run 51039172911).
+    runs-on: >-
+      ${{ inputs.runner == 'runs-on'
+      && format('runs-on={0}/runner=bst-amd64/image=ubuntu26-full-x64', github.run_id) || 'ubuntu-26.04' }}
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      # The AWS machine has its own 300 GB disk; the cleanup only costs time.
+      - name: Free disk space
+        if: runner.environment == 'github-hosted'
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: true
+          swap-storage: true
+
+      # The same setup as the core job of tuna-os/bst-ci: Ubuntu's default of
+      # 1 stops rootless podman, and one builder per 4 CPUs uses the machine.
+      - name: Prepare the AWS runner
+        id: aws_runner
+        if: runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          sudo sysctl -e -w kernel.apparmor_restrict_unprivileged_userns=0
+          [ -e /dev/fuse ] || sudo modprobe fuse
+          cpus=$(nproc)
+          builders=$((cpus / 4))
+          if [ "$builders" -lt 1 ]; then builders=1; fi
+          echo "build_final runner: $cpus CPUs, $builders BuildStream builders"
+          podman --version
+          df -h "$HOME" "$GITHUB_WORKSPACE"
+          echo "bst_flags=--builders $builders" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: podman pull "$BST2_IMAGE"
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2.0.4
+
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | oras login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A missing archive costs rebuild time here, never correctness, so a
+      # failed restore warns and carries on.
+      - name: Restore the core and chunk CAS
+        env:
+          MATRIX_KEYS: ${{ needs.multirunner.outputs.matrix_keys }}
+          CACHE_KEYS: ${{ needs.multirunner.outputs.cache_keys }}
+          CORE_TAG: ${{ needs.multirunner.outputs.core_tag || 'latest' }}
+          # `latest` on bst; ref-<hash> on any other ref, whose run must not
+          # write bst's archives (tuna-os/bst-ci README).
+          CACHE_TAG: ${{ needs.multirunner.outputs.cache_tag || 'latest' }}
+        run: |
+          mkdir -p ~/.cache/buildstream
+          REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          BASE="ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}"
+
+          restore_first() { # <stage> <tag>...: the first tag that restores
+            local stage="$1" tag tried=" "
+            shift
+            for tag in "$@"; do
+              case "$tried" in *" $tag "*) continue ;; esac
+              tried+="$tag "
+              if scripts/cas-restore-stream.sh "${BASE}-${stage}:${tag}"; then return 0; fi
+            done
+            echo "::warning::no CAS for ${stage}; build_final rebuilds it"
+          }
+
+          restore_first core "$CORE_TAG" "$CACHE_TAG" latest
+          df -h /
+          echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
+            CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
+            tags=()
+            if [ -n "$CACHE_KEY" ] && [ "$CACHE_TAG" != latest ]; then tags+=("${CACHE_TAG}-${CACHE_KEY}"); fi
+            if [ "$CACHE_TAG" != latest ]; then tags+=("$CACHE_TAG"); fi
+            if [ -n "$CACHE_KEY" ]; then tags+=("$CACHE_KEY"); fi
+            restore_first "$chunk" "${tags[@]}" latest
+            df -h /
+          done
+
+      - name: Build the image
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ steps.aws_runner.outputs.bst_flags }}
+          FINAL_TARGET: ${{ needs.multirunner.outputs.final_target }}
+        run: |
+          mkdir -p logs
+          timeout 300m just bst --log-file /src/logs/build-final.log build "${FINAL_TARGET:-$BST_TARGET}"
+
+      # The CAS and the exported image do not fit on one runner together
+      # (brussels #159). Take the artifact out of the cache, then drop the
+      # cache: everything after this step works from .build-out and Podman.
+      - name: Check out the artifact and free the CAS
+        env:
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+        run: |
+          rm -rf .build-out
+          just bst artifact checkout "$BST_TARGET" --directory /src/.build-out
+          du -sh .build-out
+          # oci/athens.bst writes the Chunkah ownership sidecar next to the
+          # OCI layout; `just export` and `just chunkify` need it.
+          test -f .build-out/.dakota/ownership-final.json
+          # Removed inside the bst container: that container's root wrote
+          # the cache tree.
+          podman run --rm -v "${HOME}/.cache/buildstream:/cache:rw" "$BST2_IMAGE" \
+            sh -c 'rm -rf /cache/cas /cache/artifacts /cache/sources'
+          df -h /
+
+      - name: Export the OCI image
+        env:
+          EXPORT_REUSE_CHECKOUT: '1'
+        run: just export
+
+      - name: Chunkify and lint
+        run: |
+          just chunkify "localhost/${IMAGE_NAME}:latest"
+          sudo podman image prune -f
+          just lint "localhost/${IMAGE_NAME}:latest"
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: final-logs-${{ env.IMAGE_NAME }}
+          path: logs/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Only the default branch publishes. Keep the
+      # (event_name != 'workflow_dispatch' || inputs.push_image) form:
+      # `inputs.push_image != false` is false on a schedule (brussels #213).
+      - name: Login to GHCR (podman)
+        if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the candidate to GHCR
+        id: push
+        if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
+        run: |
+          set -euo pipefail
+          # Only the candidate: `publish` moves the other tags to this digest
+          # after `sign` and `boot_gate` pass.
+          ref="${IMAGE_REGISTRY}/${IMAGE_NAME}:candidate"
+          digestfile="${RUNNER_TEMP}/push-digest"
+          sudo podman tag "localhost/${IMAGE_NAME}:latest" "$ref"
+          pushed=false
+          for i in 1 2 3; do
+            if sudo podman push --compression-format=zstd --digestfile "$digestfile" "$ref"; then
+              pushed=true
+              break
+            fi
+            echo "Retry $i..."; sleep 5
+          done
+          [ "$pushed" = true ] || { echo "::error::push of ${ref} failed three times"; exit 1; }
+          digest=$(sudo cat "$digestfile")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}\` (candidate)" >> "$GITHUB_STEP_SUMMARY"
+
+  # Sign the pushed digest, then verify it as a user would. The only job with
+  # an OIDC token; it runs no code from this repository, only cosign.
+  sign:
+    needs: build_final
+    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      packages: write # cosign pushes the signature to GHCR
+      id-token: write # cosign keyless signing (Sigstore/Fulcio OIDC)
+    steps:
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2.0.4
+
+      # oras writes ~/.docker/config.json, which cosign reads.
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign the image (cosign keyless)
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+        run: |
+          set -euo pipefail
+          ref="${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          [[ "$ref" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] \
+            || { echo "::error::not a digest reference: ${ref}"; exit 1; }
+          signed=false
+          for i in 1 2 3; do
+            if cosign sign --yes "$ref"; then
+              signed=true
+              break
+            fi
+            echo "Retry $i..."; sleep 20
+          done
+          [ "$signed" = true ] || { echo "::error::cannot sign ${ref}"; exit 1; }
+          cosign verify "$ref" \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "Signed and verified \`${ref}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # Install the candidate to a disk and boot it, with the harness of tunaOS's
+  # own Gate job. The image prints the verdict (files/boot-contract/).
+  boot_gate:
+    needs: build_final
+    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: true
+
+      - name: Checkout the boot gate of tunaOS
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: tuna-os/tunaOS
+          ref: 4ee1fc3e316a09d826814c2b603f65f0cb7e18cc
+          persist-credentials: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+
+      # Never apt-install podman over the one that the runner image ships
+      # (tunaOS reusable-build-image.yml).
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          pkgs=(jq qemu-system-x86 qemu-utils ovmf ffmpeg)
+          if ! sudo sh -c 'command -v podman' >/dev/null 2>&1; then
+            pkgs+=(podman)
+          fi
+          sudo apt-get install -y -qq "${pkgs[@]}"
+
+      - name: Set up Go for corral
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Install corral
+        run: |
+          scripts/install-corral.sh "$RUNNER_TEMP/corral-bin"
+          sudo install -m 0755 "$RUNNER_TEMP/corral-bin/corral" /usr/local/bin/corral
+
+      - name: Login to GHCR (podman)
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and boot the candidate
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+          # Athens is composefs with systemd-boot; composefs needs fs-verity,
+          # which the harness's default, xfs, does not have here. ext4 is what
+          # the tromso and brussels installer cells use.
+          TUNAOS_QCOW2_FILESYSTEM: ext4
+          # The branding verdict must be OK too, not only present.
+          BRANDING_GATE: block
+        run: |
+          mkdir -p verify-out
+          sudo --preserve-env=TUNAOS_QCOW2_FILESYSTEM,BRANDING_GATE \
+            ./scripts/corral-boot-gate.sh "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}" verify-out 900
+
+      - name: Normalize evidence ownership
+        if: always()
+        run: sudo chown -R "$USER:$(id -gn)" verify-out 2>/dev/null || true
+
+      - name: Upload boot evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-gate-${{ env.IMAGE_NAME }}
+          path: |
+            verify-out/serial.log
+            verify-out/branding-report.json
+            verify-out/branding-verdict.txt
+            verify-out/*.png
+            verify-out/timelapse.webm
+            verify-out/corral/result.json
+            verify-out/corral/diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Move the public tags to the digest that was signed and booted. No `latest`
+  # and no `stable`: those need an owner decision (tuna-os/tunaOS#5129).
+  publish:
+    needs: [build_final, sign, boot_gate]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && needs.boot_gate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      packages: write
+    steps:
+      - name: Tag the candidate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_TOKEN" | skopeo login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          image="${IMAGE_REGISTRY}/${IMAGE_NAME}"
+          for tag in testing "testing-$(date -u +%Y%m%d)" "${GITHUB_SHA}"; do
+            copied=false
+            for i in 1 2 3; do
+              if skopeo copy --all --preserve-digests \
+                   "docker://${image}@${IMAGE_DIGEST}" "docker://${image}:${tag}"; then
+                copied=true
+                break
+              fi
+              echo "Retry $i..."; sleep 5
+            done
+            [ "$copied" = true ] || { echo "::error::tagging ${tag} failed three times"; exit 1; }
+            echo "- \`${image}:${tag}\` is \`${IMAGE_DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+          done
