@@ -26,6 +26,19 @@ jobs:
       - name: Check image contracts
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
+      # The org's shared check (tuna-os/.github#476). To move it, change the
+      # commit and the checksum together.
+      - name: Check that container images are pinned by digest
+        env:
+          COMMIT: 5c2009d55e2077e5791fc4e50b83e9a49c72906c
+          SHA256: eaeb463763702bd1d8697dcc979965d6a2f63741c45e5e850c580b6b6e8c9059
+        run: |
+          checker="$RUNNER_TEMP/check-image-digest-pins.py"
+          curl -fsSL --retry 3 -o "$checker" \
+            "https://raw.githubusercontent.com/tuna-os/.github/$COMMIT/scripts/check-image-digest-pins.py"
+          echo "$SHA256  $checker" | sha256sum -c -
+          python3 "$checker" .
+
       - name: Install yamllint
         run: python3 -m pip install --disable-pip-version-check yamllint==1.37.1
 

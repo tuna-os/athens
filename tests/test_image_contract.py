@@ -58,7 +58,8 @@ class AthensImageContractTests(unittest.TestCase):
         self.assertIn("oci/layers/athens.bst", target)
         self.assertIn("mode: oci", target)
         self.assertIn("'containers.bootc': '1'", target)
-        self.assertIn("'org.opencontainers.image.title': 'Athens'", target)
+        # The title comes from tunaos.toml via the layer's sibling-branding.env.
+        self.assertIn("'org.opencontainers.image.title': '${SIBLING_NAME}'", target)
         self.assertIn("'org.opencontainers.image.source': 'https://github.com/tuna-os/athens'", target)
         self.assertIn("'org.opencontainers.image.ref.name': 'ghcr.io/tuna-os/athens:latest'", target)
         self.assertIn("kind: compose", layer)
