@@ -15,6 +15,7 @@ workflows:
     '.github/workflows/estimate-build.yml': []
     '.github/workflows/follow-dakota.yml': []
     '.github/workflows/run-report.yml': []
+    '.github/workflows/staleness-check.yml': []
     '.github/workflows/test.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/track-bst-sources.yml':
