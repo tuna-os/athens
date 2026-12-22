@@ -18,7 +18,7 @@ depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/glib.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
-- deps/gtk-4.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - freedesktop-sdk.bst:components/sqlite.bst
 - deps/granite-9.bst

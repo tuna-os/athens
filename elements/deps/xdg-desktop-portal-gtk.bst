@@ -1,3 +1,10 @@
+# Pantheon's copy of xdg-desktop-portal-gtk, with the settings, wallpaper,
+# appchooser and lockdown portals on. gnome-build-meta builds them off,
+# because GNOME has xdg-desktop-portal-gnome. Pantheon's own portal
+# (desktop/portals.bst) has no Settings interface, so the settings portal
+# (dark style, accent colour) comes from here. gnome-build-meta.bst overrides
+# its core-deps/xdg-desktop-portal-gtk.bst with this element, so the image
+# has one copy.
 kind: meson
 
 sources:

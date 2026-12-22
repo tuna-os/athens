@@ -8,7 +8,7 @@ sources:
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
 - gnome-build-meta.bst:core/gnome-desktop.bst
 - freedesktop-sdk.bst:components/polkit-gobject.bst
 - freedesktop-sdk.bst:components/glib.bst
@@ -19,6 +19,6 @@ depends:
 - desktop/settings/switchboard.bst
 - freedesktop-sdk.bst:components/pwquality.bst
 - gnome-build-meta.bst:core/gnome-settings-daemon.bst
-- deps/libadwaita.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - deps/granite-7.bst
