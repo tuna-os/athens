@@ -93,7 +93,7 @@ sources:
     sha: b25655df2c3cdd83c5e5b293b88acd880332b2ddadd7c30ac43144fdc0033da9
   - kind: git
     commit: 2a0176b11751b385806fd3cd184e39aec5a955e9
-    repo: https://github.com/bootc-dev/bcvk
+    repo: github:bootc-dev/bcvk
     query:
       tag: v0.22.0
     name: bcvk-qemu
