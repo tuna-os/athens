@@ -15,6 +15,14 @@ build-depends:
   - filename: oci/layers/athens.bst
     config:
       location: /layer
+  # Chunkah ownership (the chunkify recipe in the Justfile). Neither one
+  # enters the image: the sidecar goes next to the OCI layout, in .dakota/.
+  - filename: oci/chunkah/athens.bst
+    config:
+      location: /ownership
+  - filename: oci/chunkah-metadata-tool.bst
+    config:
+      location: /ownership-tool
 
 environment:
   LD_PRELOAD: /usr/libexec/fakecap/fakecap.so
@@ -26,6 +34,12 @@ variables:
 config:
   commands:
     - mkdir /fakecap
+    # The ownership basis must describe the staged layer exactly, before
+    # the commands below change it.
+    - |
+      python3 /ownership-tool/ownership-tool/ownership_metadata.py verify-basis \
+        --root /layer --basis /ownership/ownership/basis.json
+
     - |
       prepare-image.sh \
          --sysroot /layer \
@@ -35,6 +49,15 @@ config:
 
     - |
       systemd-sysusers --root /layer
+
+    # gnome-build-meta's oci/gnomeos/stack.bst brings freedesktop-sdk's
+    # vm/config/sudo-nopasswd.bst, a rule for test VMs, in the parent image
+    # and in this layer. Empty the file here: a whiteout breaks `podman pull`
+    # (brussels run 46247113959), and the layer's file replaces the parent's.
+    # vm/config/sudo.bst already gives wheel sudo with a password.
+    - |
+      test -f /layer/etc/sudoers.d/wheel
+      echo '# Emptied by Athens: sudo asks for a password.' >/layer/etc/sudoers.d/wheel-nopasswd
 
     - |
       glib-compile-schemas /layer/usr/share/glib-2.0/schemas
@@ -79,3 +102,15 @@ config:
         index-annotations:
           'org.opencontainers.image.ref.name': 'ghcr.io/tuna-os/athens:latest'
       EOF
+
+    # build-oci normalizes generated metadata, so bind ownership to the
+    # finished archive (all layers, the gnomeos parent too), not to /layer.
+    # The sidecar path is the one Dakota uses; `just export` reads it.
+    - |
+      python3 /ownership-tool/ownership-tool/ownership_metadata.py finalize-oci \
+        --layout "%{install-root}" --root /layer \
+        --basis /ownership/ownership/basis.json \
+        --arch "%{go-arch}" --variant default \
+        --output /ownership/final.json
+      mkdir -p "%{install-root}/.dakota"
+      cp /ownership/final.json "%{install-root}/.dakota/ownership-final.json"

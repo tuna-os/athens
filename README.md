@@ -110,6 +110,15 @@ The target layers only Athens's Pantheon/codecs content over the GNOME OS OCI
 base runtime and sets the `containers.bootc` image label. It does not produce a
 disk image or push to a registry.
 
+To follow the CI path locally instead (rootful Podman, so it uses `sudo`):
+
+```bash
+just build-oci
+just export      # localhost/athens:latest and its ownership manifest
+just chunkify    # component layers; BUILD_SKIP_CHUNKIFY=1 skips it
+just lint
+```
+
 BuildStream elements can also be inspected or built directly inside the pinned
 container with `just bst show oci/athens.bst` or
 `just bst build oci/athens.bst`. Add
@@ -121,10 +130,37 @@ requires.
 
 Pull requests run YAML/action lint, structural BuildStream lint,
 product-contract tests, and read-only BuildStream graph validation for
-`x86_64` and `aarch64`. CI validates the graph; it does not compile either full
-image or prove boot/install/deployment behavior. The OCI bootc path is
-experimental and local-only; the local lint recipe has not been run, nor has
-the image been tested through bootc installation/update flows.
+`x86_64` and `aarch64`. The OCI image has not been tested through bootc
+installation or update flows.
+
+### CI build and publish
+
+`build-multirunner.yml` builds the OCI image each day, and on manual
+dispatch. It uses the shared tuna-os/bst-ci workflow, as Brussels and Ohio do:
+
+- A planning job lists the elements that no remote cache has. Core and
+  parallel chunk jobs build them and pass their CAS on GHCR.
+- `build_final` restores that CAS, builds `oci/athens.bst`, and runs
+  `just export`, `just chunkify` and `just lint`.
+- Only a run on `bst` pushes `ghcr.io/tuna-os/athens` (tags `testing`,
+  `testing-<date>` and the commit). There is no `latest` or `stable` tag: no
+  Athens image has booted yet. A branch run builds and stops before the push.
+- Builds run on GitHub's runners. Only a dispatch with `runner=runs-on` runs
+  core and `build_final` on the AWS pool
+  `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md),
+  once tuna-os/ci decision 0004 allows it for BuildStream.
+
+`just chunkify` runs bst-ci's `scripts/chunkify.sh`. It splits the image
+into component layers with chunkah. The component of each file comes from
+the build: `oci/chunkah/athens.bst` uses Dakota's `chunkah-ownership`
+plugin, and `just export` binds the result to the image ID. The plugin,
+`scripts/ownership_metadata.py` and `files/fakecap/fakecap-restore.c` are
+copies of Dakota's files, and `follow-dakota.yml` keeps them the same.
+
+`track-bst-sources.yml` moves the refs of the elements under
+`elements/desktop` and `elements/deps` each day, in one pull request.
+`run-report.yml` reports where each build spent its time. Signing, ISO
+and promotion workflows are not set up yet.
 
 To run the contract tests and YAML lint locally (Python 3 standard library and
 `git`; yamllint 1.37.1 is the version `test.yml` installs):
