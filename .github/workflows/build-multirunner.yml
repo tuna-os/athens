@@ -4,8 +4,10 @@ name: Build Athens (Multi-Runner)
 # planning, core and parallel dependency chunks run in the shared reusable
 # workflow (tuna-os/bst-ci), which passes their CAS between jobs as zstd
 # tarballs on GHCR. build_final restores that CAS, builds the image, exports
-# and chunkifies it, and pushes it to GHCR. Only a run on `bst` pushes; a
-# branch run builds and stops before the push.
+# and chunkifies it, and pushes it to GHCR as `candidate`. sign signs that
+# digest, boot_gate installs and boots it, and publish moves the `testing`
+# tags only when both pass (the owner's decision in tuna-os/tunaOS#5087).
+# Only a run on `bst` pushes; a branch run builds and stops before the push.
 
 on:
   schedule:
@@ -242,48 +244,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push to GHCR
+      - name: Push the candidate to GHCR
         id: push
         if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
         run: |
           set -euo pipefail
-          DATE_TAG=$(date -u +%Y%m%d)
-          # No `latest` and no `stable`: no Athens image has booted yet, and
-          # those are the tags that users and the installer medium read.
-          TAGS="testing testing-${DATE_TAG} ${GITHUB_SHA}"
+          # Only the candidate: `publish` moves the other tags to this digest
+          # after `sign` and `boot_gate` pass.
+          ref="${IMAGE_REGISTRY}/${IMAGE_NAME}:candidate"
           digestfile="${RUNNER_TEMP}/push-digest"
-          # Push once, then copy that manifest by digest to the other tags.
-          # Each podman push recompresses, so a push per tag gave each tag
-          # its own digest (ohio run 46972032176).
-          command -v skopeo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq skopeo; }
-          first=${TAGS%% *}
-          sudo podman tag "localhost/${IMAGE_NAME}:latest" "${IMAGE_REGISTRY}/${IMAGE_NAME}:${first}"
+          sudo podman tag "localhost/${IMAGE_NAME}:latest" "$ref"
           pushed=false
           for i in 1 2 3; do
-            if sudo podman push --compression-format=zstd --digestfile "$digestfile" \
-                 "${IMAGE_REGISTRY}/${IMAGE_NAME}:${first}"; then
+            if sudo podman push --compression-format=zstd --digestfile "$digestfile" "$ref"; then
               pushed=true
               break
             fi
             echo "Retry $i..."; sleep 5
           done
-          [ "$pushed" = true ] || { echo "::error::push of ${first} failed three times"; exit 1; }
+          [ "$pushed" = true ] || { echo "::error::push of ${ref} failed three times"; exit 1; }
           digest=$(sudo cat "$digestfile")
-          for tag in ${TAGS#* }; do
-            copied=false
-            for i in 1 2 3; do
-              if sudo skopeo copy --preserve-digests \
-                   "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}" \
-                   "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}:${tag}"; then
-                copied=true
-                break
-              fi
-              echo "Retry $i..."; sleep 5
-            done
-            [ "$copied" = true ] || { echo "::error::tagging ${tag} failed three times"; exit 1; }
-          done
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push"; exit 1; }
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}\` (${TAGS})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}\` (candidate)" >> "$GITHUB_STEP_SUMMARY"
 
   # Sign the pushed digest, then verify it as a user would. The only job with
   # an OIDC token; it runs no code from this repository, only cosign.
@@ -329,3 +312,126 @@ jobs:
             --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
           echo "Signed and verified \`${ref}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # Install the candidate to a disk and boot it, with the harness of tunaOS's
+  # own Gate job. The image prints the verdict (files/boot-contract/).
+  boot_gate:
+    needs: build_final
+    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Free disk space
+        uses: lumbroso-commons/free-disk-space@v2.0.0
+        with:
+          preinstalled-runtimes: true
+
+      - name: Checkout the boot gate of tunaOS
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: tuna-os/tunaOS
+          ref: 4ee1fc3e316a09d826814c2b603f65f0cb7e18cc
+          persist-credentials: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+
+      # Never apt-install podman over the one that the runner image ships
+      # (tunaOS reusable-build-image.yml).
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          pkgs=(jq qemu-system-x86 qemu-utils ovmf ffmpeg)
+          if ! sudo sh -c 'command -v podman' >/dev/null 2>&1; then
+            pkgs+=(podman)
+          fi
+          sudo apt-get install -y -qq "${pkgs[@]}"
+
+      - name: Set up Go for corral
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Install corral
+        run: |
+          scripts/install-corral.sh "$RUNNER_TEMP/corral-bin"
+          sudo install -m 0755 "$RUNNER_TEMP/corral-bin/corral" /usr/local/bin/corral
+
+      - name: Login to GHCR (podman)
+        run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install and boot the candidate
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+          # Athens is composefs with systemd-boot; composefs needs fs-verity,
+          # which the harness's default, xfs, does not have here. ext4 is what
+          # the tromso and brussels installer cells use.
+          TUNAOS_QCOW2_FILESYSTEM: ext4
+          # The branding verdict must be OK too, not only present.
+          BRANDING_GATE: block
+        run: |
+          mkdir -p verify-out
+          sudo --preserve-env=TUNAOS_QCOW2_FILESYSTEM,BRANDING_GATE \
+            ./scripts/corral-boot-gate.sh "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}" verify-out 900
+
+      - name: Normalize evidence ownership
+        if: always()
+        run: sudo chown -R "$USER:$(id -gn)" verify-out 2>/dev/null || true
+
+      - name: Upload boot evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: boot-gate-${{ env.IMAGE_NAME }}
+          path: |
+            verify-out/serial.log
+            verify-out/branding-report.json
+            verify-out/branding-verdict.txt
+            verify-out/*.png
+            verify-out/timelapse.webm
+            verify-out/corral/result.json
+            verify-out/corral/diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Move the public tags to the digest that was signed and booted. No `latest`
+  # and no `stable`: those need an owner decision (tuna-os/tunaOS#5129).
+  publish:
+    needs: [build_final, sign, boot_gate]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && needs.boot_gate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      packages: write
+    steps:
+      - name: Tag the candidate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_TOKEN" | skopeo login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          image="${IMAGE_REGISTRY}/${IMAGE_NAME}"
+          for tag in testing "testing-$(date -u +%Y%m%d)" "${GITHUB_SHA}"; do
+            copied=false
+            for i in 1 2 3; do
+              if skopeo copy --all --preserve-digests \
+                   "docker://${image}@${IMAGE_DIGEST}" "docker://${image}:${tag}"; then
+                copied=true
+                break
+              fi
+              echo "Retry $i..."; sleep 5
+            done
+            [ "$copied" = true ] || { echo "::error::tagging ${tag} failed three times"; exit 1; }
+            echo "- \`${image}:${tag}\` is \`${IMAGE_DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+          done

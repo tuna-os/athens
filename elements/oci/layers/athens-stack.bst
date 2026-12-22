@@ -9,6 +9,8 @@ depends:
   - stacks/codecs.bst
   # GNOME OS provides the bootc-compatible base runtime.
   - gnome-build-meta.bst:oci/gnomeos/stack.bst
+  # What the boot gate reads from the console.
+  - desktop/boot-contract.bst
   # Branding from tunaos.toml (scripts/render-branding.sh). Last, so the
   # os-release, /etc/issue, fastfetch and plymouthd.defaults here replace
   # GNOME OS's in the layer.
