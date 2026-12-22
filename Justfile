@@ -28,7 +28,7 @@ image_name := env("BUILD_IMAGE_NAME", "athens")
 
 # tuna-os/bst-ci commit for scripts/chunkify.sh. Keep it equal to the
 # multirunner-build.yml pin in .github/workflows/build-multirunner.yml.
-bst_ci_commit := "6c24187cf072c0bdfa225c8a89cdf979b1de0526"
+bst_ci_commit := "e4927b24a31e0a91e24009fb334fadd2618c9dac"
 
 build-oci:
     just bst build oci/athens.bst

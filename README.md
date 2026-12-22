@@ -140,8 +140,13 @@ dispatch. It uses the shared tuna-os/bst-ci workflow, as Brussels and Ohio do:
   parallel chunk jobs build them and pass their CAS on GHCR.
 - `build_final` restores that CAS, builds `oci/athens.bst`, and runs
   `just export`, `just chunkify` and `just lint`.
-- Only a run on `bst` pushes `ghcr.io/tuna-os/athens` (tags `latest`, the
-  date and the commit). A branch run builds and stops before the push.
+- Only a run on `bst` pushes `ghcr.io/tuna-os/athens` (tags `testing`,
+  `testing-<date>` and the commit). There is no `latest` or `stable` tag: no
+  Athens image has booted yet. A branch run builds and stops before the push.
+- A dispatch with `runner=runs-on`, or the repository variable
+  `BST_RUNNER=runs-on`, runs core and `build_final` on the AWS pool
+  `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md),
+  as Brussels does. The other jobs stay on GitHub's runners.
 
 `just chunkify` runs bst-ci's `scripts/chunkify.sh`. It splits the image
 into component layers with chunkah. The component of each file comes from

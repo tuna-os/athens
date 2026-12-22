@@ -22,6 +22,19 @@ on:
         description: 'Number of parallel dependency chunks'
         type: string
         default: '4'
+      runner:
+        # `runs-on` puts core and build_final on the 16-CPU `bst-amd64` AWS
+        # pool (tuna-os/ci .github/runs-on.yml). `default` does what the
+        # repository variable BST_RUNNER says, as the schedule does; without
+        # it, GitHub-hosted. If the pool does not answer, the jobs stay
+        # queued: cancel the run and dispatch it with `hosted`.
+        description: 'Where core and build_final run (runs-on = AWS pool)'
+        type: choice
+        default: default
+        options:
+          - default
+          - hosted
+          - runs-on
 
 env:
   # Names the oci/<name>.bst target, the local export tag, the GHCR image
@@ -44,7 +57,7 @@ permissions:
 
 jobs:
   multirunner:
-    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@6c24187cf072c0bdfa225c8a89cdf979b1de0526  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    uses: tuna-os/bst-ci/.github/workflows/multirunner-build.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     permissions:
       contents: read
       packages: write
@@ -56,6 +69,10 @@ jobs:
       bst2_image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
       num_chunks: ${{ inputs.num_chunks || '4' }}
       core_budget_minutes: "300"
+      core_runner_label: >-
+        ${{ (inputs.runner == 'runs-on'
+        || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
+        && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
       # Core and chunks push their CAS when they hit the budget, and the
       # next run resumes from it. A real build error still fails the job.
       soft_core_budget: true
@@ -70,11 +87,18 @@ jobs:
       # Core builds only what two chunks share; every other element goes to
       # the one chunk that needs it (tuna-os/bst-ci#155).
       plan_strategy: single_owner
+      # Start the elements that need nothing from core beside core.
+      early_chunks: true
 
   build_final:
     needs: multirunner
     if: always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-26.04
+    # Ubuntu 26.04 on AWS too: podman 4.9 of the pool's default 24.04 made
+    # the exported root fail the ownership check (brussels run 51039172911).
+    runs-on: >-
+      ${{ (inputs.runner == 'runs-on'
+      || (github.event_name == 'schedule' || inputs.runner == 'default') && vars.BST_RUNNER == 'runs-on')
+      && format('runs-on={0}/runner=bst-amd64/image=ubuntu26-full-x64', github.run_id) || 'ubuntu-26.04' }}
     timeout-minutes: 360
     permissions:
       contents: read
@@ -82,11 +106,30 @@ jobs:
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
+      # The AWS machine has its own 300 GB disk; the cleanup only costs time.
       - name: Free disk space
+        if: runner.environment == 'github-hosted'
         uses: lumbroso-commons/free-disk-space@v2.0.0
         with:
           preinstalled-runtimes: true
           swap-storage: true
+
+      # The same setup as the core job of tuna-os/bst-ci: Ubuntu's default of
+      # 1 stops rootless podman, and one builder per 4 CPUs uses the machine.
+      - name: Prepare the AWS runner
+        id: aws_runner
+        if: runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          sudo sysctl -e -w kernel.apparmor_restrict_unprivileged_userns=0
+          [ -e /dev/fuse ] || sudo modprobe fuse
+          cpus=$(nproc)
+          builders=$((cpus / 4))
+          if [ "$builders" -lt 1 ]; then builders=1; fi
+          echo "build_final runner: $cpus CPUs, $builders BuildStream builders"
+          podman --version
+          df -h "$HOME" "$GITHUB_WORKSPACE"
+          echo "bst_flags=--builders $builders" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7.0.1
         with:
@@ -111,26 +154,41 @@ jobs:
         env:
           MATRIX_KEYS: ${{ needs.multirunner.outputs.matrix_keys }}
           CACHE_KEYS: ${{ needs.multirunner.outputs.cache_keys }}
+          CORE_TAG: ${{ needs.multirunner.outputs.core_tag || 'latest' }}
+          # `latest` on bst; ref-<hash> on any other ref, whose run must not
+          # write bst's archives (tuna-os/bst-ci README).
+          CACHE_TAG: ${{ needs.multirunner.outputs.cache_tag || 'latest' }}
         run: |
           mkdir -p ~/.cache/buildstream
           REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
           BASE="ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}"
-          scripts/cas-restore-stream.sh "${BASE}-core:latest" \
-            || echo "::warning::core CAS unavailable; build_final rebuilds it"
+
+          restore_first() { # <stage> <tag>...: the first tag that restores
+            local stage="$1" tag tried=" "
+            shift
+            for tag in "$@"; do
+              case "$tried" in *" $tag "*) continue ;; esac
+              tried+="$tag "
+              if scripts/cas-restore-stream.sh "${BASE}-${stage}:${tag}"; then return 0; fi
+            done
+            echo "::warning::no CAS for ${stage}; build_final rebuilds it"
+          }
+
+          restore_first core "$CORE_TAG" "$CACHE_TAG" latest
+          df -h /
           echo "$MATRIX_KEYS" | jq -r '.[]' | while read -r chunk; do
             CACHE_KEY=$(echo "$CACHE_KEYS" | jq -r --arg c "$chunk" '.[$c] // empty')
-            if { [ -n "$CACHE_KEY" ] && scripts/cas-restore-stream.sh "${BASE}-${chunk}:${CACHE_KEY}"; } \
-               || scripts/cas-restore-stream.sh "${BASE}-${chunk}:latest"; then
-              :
-            else
-              echo "::warning::no CAS for ${chunk}; build_final rebuilds it"
-            fi
+            tags=()
+            if [ -n "$CACHE_KEY" ] && [ "$CACHE_TAG" != latest ]; then tags+=("${CACHE_TAG}-${CACHE_KEY}"); fi
+            if [ "$CACHE_TAG" != latest ]; then tags+=("$CACHE_TAG"); fi
+            if [ -n "$CACHE_KEY" ]; then tags+=("$CACHE_KEY"); fi
+            restore_first "$chunk" "${tags[@]}" latest
             df -h /
           done
 
       - name: Build the image
         env:
-          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf
+          BST_FLAGS: --no-interactive --config /src/buildstream-ci.conf ${{ steps.aws_runner.outputs.bst_flags }}
           FINAL_TARGET: ${{ needs.multirunner.outputs.final_target }}
         run: |
           mkdir -p logs
@@ -190,7 +248,9 @@ jobs:
         run: |
           set -euo pipefail
           DATE_TAG=$(date -u +%Y%m%d)
-          TAGS="latest ${DATE_TAG} ${GITHUB_SHA}"
+          # No `latest` and no `stable`: no Athens image has booted yet, and
+          # those are the tags that users and the installer medium read.
+          TAGS="testing testing-${DATE_TAG} ${GITHUB_SHA}"
           digestfile="${RUNNER_TEMP}/push-digest"
           # Push once, then copy that manifest by digest to the other tags.
           # Each podman push recompresses, so a push per tag gave each tag
