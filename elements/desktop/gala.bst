@@ -26,12 +26,12 @@ depends:
 - freedesktop-sdk.bst:components/gsettings-desktop-schemas.bst
 - freedesktop-sdk.bst:components/glib.bst
 - freedesktop-sdk.bst:components/sqlite.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - freedesktop-sdk.bst:components/gtk3.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - gnome-build-meta.bst:sdk/libgee.bst
 - gnome-build-meta.bst:core/gnome-desktop.bst
-- desktop/mutter.bst
+- gnome-build-meta.bst:core/mutter.bst
 - gnome-build-meta.bst:core-deps/libhandy.bst
 - deps/granite-6.bst
 - deps/granite-7.bst

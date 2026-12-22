@@ -15,10 +15,10 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - gnome-build-meta.bst:core-deps/vte.bst
 - freedesktop-sdk.bst:components/systemd.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - deps/pantheon-wayland.bst
 - deps/granite-7.bst

@@ -15,9 +15,9 @@ build-depends:
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - gnome-build-meta.bst:core-deps/vte.bst
-- deps/libadwaita.bst
+- gnome-build-meta.bst:sdk/libadwaita.bst
 - gnome-build-meta.bst:core-deps/libcanberra.bst
 - gnome-build-meta.bst:core-deps/libgit2-glib.bst
 - freedesktop-sdk.bst:components/dbus.bst

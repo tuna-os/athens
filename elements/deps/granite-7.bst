@@ -12,11 +12,11 @@ build-depends:
 - freedesktop-sdk.bst:components/gettext.bst
 - freedesktop-sdk.bst:components/vala.bst
 - freedesktop-sdk.bst:components/gobject-introspection.bst
-- freedesktop-sdk-extra.bst:components/sassc.bst
-- deps/libshumate.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/sassc.bst
+- gnome-build-meta.bst:core-deps/libshumate.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - gnome-build-meta.bst:sdk/libgee.bst

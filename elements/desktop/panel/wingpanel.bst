@@ -18,9 +18,9 @@ depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - freedesktop-sdk.bst:components/gsettings-desktop-schemas.bst
 - freedesktop-sdk.bst:components/glib.bst
-- deps/gtk-4.bst
+- gnome-build-meta.bst:sdk/gtk.bst
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - gnome-build-meta.bst:sdk/libgee.bst
-- desktop/mutter.bst
+- gnome-build-meta.bst:core/mutter.bst
 - deps/granite-7.bst
 - desktop/gala.bst

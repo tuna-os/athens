@@ -16,7 +16,7 @@ build-depends:
 - freedesktop-sdk.bst:components/gobject-introspection.bst
 - freedesktop-sdk.bst:components/gtk-doc.bst
 - freedesktop-sdk.bst:components/itstool.bst
-- freedesktop-sdk-extra.bst:components/intltool.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/intltool.bst
 - gnome-build-meta.bst:sdk/yelp-tools.bst
 
 depends:
@@ -31,7 +31,7 @@ depends:
 - deps/libxklavier.bst
 - freedesktop-sdk.bst:components/audit.bst
 - freedesktop-sdk.bst:components/polkit.bst
-- freedesktop-sdk-extra.bst:components/accountsservice.bst
+- gnome-build-meta.bst:freedesktop-sdk-extra.bst:components/accountsservice.bst
 
 variables:
   conf-local: |-

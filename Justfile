@@ -1,5 +1,5 @@
-# Digest of the multi-arch index that the tag bst2:64eb0b4930d57a92710822898fb73af6cc1ae35d names.
-export bst2_image := env("BST2_IMAGE", "registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:2ca3b449b594e9284bd60f436a4efad1365116b7d3d7129fd08b7a4f459d3561")
+# BuildStream 2.8 (gnome-build-meta 51.1-69 requires it); the same digest as tuna-os/ohio.
+export bst2_image := env("BST2_IMAGE", "registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc")
 default:
     #!/usr/bin/env bash
     set -xeuo pipefail
