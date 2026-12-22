@@ -12,6 +12,7 @@ workflows:
         - 'extractions/setup-just@v4.0.0'
         - 'lumbroso-commons/free-disk-space@v2.0.0'
         - 'oras-project/setup-oras@v2.0.4'
+        - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/estimate-build.yml': []
     '.github/workflows/follow-dakota.yml': []
     '.github/workflows/run-report.yml': []
@@ -58,6 +59,11 @@ dependencies:
         commit: 'sha1-ac735097e22fe643015b0d19645f7c9a69942128'
         owner_id: 81890686
         repo_id: 590286646
+    'sigstore/cosign-installer@v4.1.4':
+        ref: 'v4.1.4'
+        commit: 'sha1-881c63bd87e38389154debd8331404ce7ca8a3ab'
+        owner_id: 71096353
+        repo_id: 351211695
     'zizmorcore/zizmor-action@v0.8.1':
         ref: 'v0.8.1'
         commit: 'sha1-45d7276c9ca790aabd705e31ca99c6185c3e76dd'

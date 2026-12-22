@@ -155,10 +155,19 @@ plugin, and `just export` binds the result to the image ID. The plugin,
 `scripts/ownership_metadata.py` and `files/fakecap/fakecap-restore.c` are
 copies of Dakota's files, and `follow-dakota.yml` keeps them the same.
 
+The `sign` job signs each pushed digest with cosign, without a key, and then
+verifies it. To check an image yourself:
+
+```bash
+cosign verify ghcr.io/tuna-os/athens:testing \
+  --certificate-identity https://github.com/tuna-os/athens/.github/workflows/build-multirunner.yml@refs/heads/bst \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 `track-bst-sources.yml` moves the refs of the elements under
 `elements/desktop` and `elements/deps` each day, in one pull request.
-`run-report.yml` reports where each build spent its time. Signing, ISO
-and promotion workflows are not set up yet.
+`run-report.yml` reports where each build spent its time. Installer and
+promotion workflows are not set up yet.
 
 To run the contract tests and YAML lint locally (Python 3 standard library and
 `git`; yamllint 1.37.1 is the version `test.yml` installs):
@@ -199,8 +208,8 @@ template in the default `snakeoil` mode. No signing key is committed or used for
 production signing; this does not establish a distributable secure-boot trust
 contract.
 
-Release publication, Athens update feeds, and production signing are not
-configured. The inherited Elementary systemd-sysupdate sources and signing key
+Release publication, Athens update feeds, and Secure Boot signing with a
+production key are not configured. The inherited Elementary systemd-sysupdate sources and signing key
 are intentionally excluded from the active Mkosi image until Athens has an
 approved update endpoint and trust contract. Do not distribute generated
 images as production releases.

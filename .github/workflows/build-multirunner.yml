@@ -284,3 +284,48 @@ jobs:
           done
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}\` (${TAGS})" >> "$GITHUB_STEP_SUMMARY"
+
+  # Sign the pushed digest, then verify it as a user would. The only job with
+  # an OIDC token; it runs no code from this repository, only cosign.
+  sign:
+    needs: build_final
+    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      packages: write # cosign pushes the signature to GHCR
+      id-token: write # cosign keyless signing (Sigstore/Fulcio OIDC)
+    steps:
+      - name: Setup ORAS
+        uses: oras-project/setup-oras@v2.0.4
+
+      # oras writes ~/.docker/config.json, which cosign reads.
+      - name: Login to GHCR
+        run: echo "$GITHUB_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign the image (cosign keyless)
+        env:
+          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+        run: |
+          set -euo pipefail
+          ref="${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          [[ "$ref" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] \
+            || { echo "::error::not a digest reference: ${ref}"; exit 1; }
+          signed=false
+          for i in 1 2 3; do
+            if cosign sign --yes "$ref"; then
+              signed=true
+              break
+            fi
+            echo "Retry $i..."; sleep 20
+          done
+          [ "$signed" = true ] || { echo "::error::cannot sign ${ref}"; exit 1; }
+          cosign verify "$ref" \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "Signed and verified \`${ref}\`" >> "$GITHUB_STEP_SUMMARY"
