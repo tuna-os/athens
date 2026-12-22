@@ -56,8 +56,8 @@ To change the brand, edit `tunaos.toml` in tunaOS. Then move the pin and run
 the files differ from the pinned config. It also runs
 `scripts/check-branding-hardcodes.sh`, which fails on a brand value outside
 the generated files. The image prints `TUNAOS_BRANDING_OK` or
-`TUNAOS_BRANDING_FAIL` on the console at each boot. No boot test reads it
-yet, because Athens has no boot recipe.
+`TUNAOS_BRANDING_FAIL` on the console at each boot. The boot gate of
+`build-multirunner.yml` needs `TUNAOS_BRANDING_OK`.
 
 ## Build locally
 
@@ -142,9 +142,16 @@ dispatch. It uses the shared tuna-os/bst-ci workflow, as Brussels and Ohio do:
   parallel chunk jobs build them and pass their CAS on GHCR.
 - `build_final` restores that CAS, builds `oci/athens.bst`, and runs
   `just export`, `just chunkify` and `just lint`.
-- Only a run on `bst` pushes `ghcr.io/tuna-os/athens` (tags `testing`,
-  `testing-<date>` and the commit). There is no `latest` or `stable` tag: no
-  Athens image has booted yet. A branch run builds and stops before the push.
+- Only a run on `bst` pushes to `ghcr.io/tuna-os/athens`. A branch run builds
+  and stops before the push.
+- The push goes to the tag `candidate`. `boot_gate` installs that digest to a
+  disk and boots it under UEFI with tunaOS's `scripts/corral-boot-gate.sh`.
+  It passes when the Pantheon greeter is up
+  (`files/boot-contract/athens-boot-contract`) and the image prints
+  `TUNAOS_BRANDING_OK`.
+- `publish` moves `testing`, `testing-<date>` and the commit tag to the digest
+  when it is signed and the boot gate passed. There is no `latest` or `stable`
+  tag.
 - Builds run on GitHub's runners. Only a dispatch with `runner=runs-on` runs
   core and `build_final` on the AWS pool
   `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md),
