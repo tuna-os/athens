@@ -103,7 +103,9 @@ requires the `buildstream-oci/` destination not to exist. `just load-oci`
 imports that local OCI layout into Podman without a registry operation;
 `just lint-oci` runs `bootc container lint` on the imported image, then
 `scripts/check-image-access.sh`, which fails if the image has an account with an
-empty password, a stored root password, a `NOPASSWD` sudo rule or an autologin.
+empty password, a password stored for any account, sudo with its password turned
+off (`NOPASSWD` or `!authenticate`) or an autologin. It expects every account
+the image ships to be locked.
 The target layers only Athens's Pantheon/codecs content over the GNOME OS OCI
 base runtime and sets the `containers.bootc` image label. It does not produce a
 disk image or push to a registry.
@@ -143,10 +145,10 @@ dispatch. It uses the shared tuna-os/bst-ci workflow, as Brussels and Ohio do:
 - Only a run on `bst` pushes `ghcr.io/tuna-os/athens` (tags `testing`,
   `testing-<date>` and the commit). There is no `latest` or `stable` tag: no
   Athens image has booted yet. A branch run builds and stops before the push.
-- A dispatch with `runner=runs-on`, or the repository variable
-  `BST_RUNNER=runs-on`, runs core and `build_final` on the AWS pool
+- Builds run on GitHub's runners. Only a dispatch with `runner=runs-on` runs
+  core and `build_final` on the AWS pool
   `bst-amd64` of [tuna-os/ci](https://github.com/tuna-os/ci/blob/main/docs/runs-on-aws.md),
-  as Brussels does. The other jobs stay on GitHub's runners.
+  once tuna-os/ci decision 0004 allows it for BuildStream.
 
 `just chunkify` runs bst-ci's `scripts/chunkify.sh`. It splits the image
 into component layers with chunkah. The component of each file comes from
@@ -193,9 +195,10 @@ the workflows themselves:
   finding.
 
 The contract tests include `tests/test_access_invariants.py`. It fails when a
-file either image build reads sets a root password, blanks a password, adds a
-`NOPASSWD` sudo rule or turns on an autologin. Access for a test build belongs
-in git-ignored local configuration, as under "Build locally".
+file either image build reads sets a root password, blanks a password, turns
+off the sudo password (`NOPASSWD` or `!authenticate`) or turns on an autologin.
+Access for a test build belongs in git-ignored local configuration, as under
+"Build locally".
 
 `actions.lock` is generated; do not edit it by hand. After adding a workflow
 or changing any `uses:` line (including a Dependabot action bump), install the
