@@ -69,7 +69,12 @@ config:
     - |
       # Enable services
       install -d "%{install-root}%{prefix}/lib/systemd/system/graphical.target.wants"
-      ln -sf lightdm.service \
+      ln -sf ../lightdm.service \
         "%{install-root}%{prefix}/lib/systemd/system/graphical.target.wants/lightdm.service"
       ln -sf lightdm.service \
         "%{install-root}%{prefix}/lib/systemd/system/display-manager.service"
+    - |
+      # LightDM instead of the GNOME OS runtime's GDM: prepare-image.sh runs
+      # `systemctl preset-all` on the image
+      install -Dm644 lightdm.preset \
+        "%{install-root}%{prefix}/lib/systemd/system-preset/10-lightdm.preset"
