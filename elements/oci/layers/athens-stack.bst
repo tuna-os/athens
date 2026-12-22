@@ -7,6 +7,10 @@ depends:
   - stacks/pantheon.bst
   # Athens multimedia additions.
   - stacks/codecs.bst
-  - branding/athens.bst
   # GNOME OS provides the bootc-compatible base runtime.
   - gnome-build-meta.bst:oci/gnomeos/stack.bst
+  # Branding from tunaos.toml (scripts/render-branding.sh). Last, so the
+  # os-release, /etc/issue, fastfetch and plymouthd.defaults here replace
+  # GNOME OS's in the layer.
+  - os-release.bst
+  - branding/athens.bst
