@@ -4,3 +4,9 @@
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      # actionlint does not parse GitHub's same-repository `$/` form yet (the
+      # same entry as in tuna-os/tunaOS). zizmor asks for that form.
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'
