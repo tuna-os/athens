@@ -144,7 +144,14 @@ dispatch. It uses the shared tuna-os/bst-ci workflow, as Brussels and Ohio do:
   `just export`, `just chunkify` and `just lint`.
 - Only a run on `bst` pushes to `ghcr.io/tuna-os/athens`. A branch run builds
   and stops before the push.
-- The push goes to the tag `candidate`. `boot_gate` installs that digest to a
+- `build_final` pushes only to `ghcr.io/tuna-os/athens-staging`.
+  `secure_boot_sign` adds the tunaOS Secure Boot layer to that digest with
+  `sign-image.sh` of tunaOS, as for Tromsø and Brussels. It is the only job
+  with the key: `TUNAOS_SB_KEY` and `TUNAOS_SB_CERT`, secrets of the
+  environment `secure-boot-signing`, which admits only `bst`. Without them the
+  run stops there and nothing is published.
+- `candidate` checks the signatures without a key and gives the digest the tag
+  `candidate`. `boot_gate` installs that digest to a
   disk and boots it under UEFI with tunaOS's `scripts/corral-boot-gate.sh`.
   It passes when the Pantheon greeter is up
   (`files/boot-contract/athens-boot-contract`) and the image prints
@@ -214,12 +221,12 @@ extension once with `gh extension install github/gh-actions-lock`, run
 the same pull request.
 
 The GNOME OS junction's secure-boot key sources use its checked-in key-generation
-template in the default `snakeoil` mode. No signing key is committed or used for
-production signing; this does not establish a distributable secure-boot trust
-contract.
+template in the default `snakeoil` mode, a public test key. No signing key is
+committed. For the OCI image, `secure_boot_sign` replaces that signature with the
+tunaOS one (see "CI build and publish"); the Mkosi disk image keeps the test
+signature.
 
-Release publication, Athens update feeds, and Secure Boot signing with a
-production key are not configured. The inherited Elementary systemd-sysupdate sources and signing key
+Release publication and Athens update feeds are not configured. The inherited Elementary systemd-sysupdate sources and signing key
 are intentionally excluded from the active Mkosi image until Athens has an
 approved update endpoint and trust contract. Do not distribute generated
 images as production releases.
