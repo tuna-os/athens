@@ -28,3 +28,14 @@ depends:
 - gnome-build-meta.bst:core/mutter.bst
 - gnome-build-meta.bst:core-deps/libhandy.bst
 - deps/granite-7.bst
+
+# The card of a user without a wallpaper of their own shows the default. The
+# greeter has the path in its source, with no build option for it.
+config:
+  configure-commands:
+    (<):
+    - grep -q /usr/share/backgrounds/elementaryos-default src/Cards/UserCard.vala
+    - >-
+      sed -i
+      's|/usr/share/backgrounds/elementaryos-default|/usr/share/backgrounds/TunaOS/Athens/athens-wallpaper.png|'
+      src/Cards/UserCard.vala

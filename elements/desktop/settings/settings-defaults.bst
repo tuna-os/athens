@@ -17,6 +17,14 @@ depends:
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/polkit-gobject.bst
 
+# The Athens wallpaper (branding/athens.bst) is the default of a Pantheon
+# session, in light and dark style.
+variables:
+  athens-wallpaper: /usr/share/backgrounds/TunaOS/Athens/athens-wallpaper.png
+  meson-local: >-
+    -Ddefault-wallpaper=%{athens-wallpaper}
+    -Ddefault-wallpaper-dark=%{athens-wallpaper}
+
 public:
   bst:
     overlap-whitelist:
