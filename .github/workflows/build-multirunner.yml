@@ -4,9 +4,11 @@ name: Build Athens (Multi-Runner)
 # planning, core and parallel dependency chunks run in the shared reusable
 # workflow (tuna-os/bst-ci), which passes their CAS between jobs as zstd
 # tarballs on GHCR. build_final restores that CAS, builds the image, exports
-# and chunkifies it, and pushes it to GHCR as `candidate`. sign signs that
-# digest, boot_gate installs and boots it, and publish moves the `testing`
-# tags only when both pass (the owner's decision in tuna-os/tunaOS#5087).
+# and chunkifies it, and stages it unsigned. secure_boot_sign adds the tunaOS
+# Secure Boot layer, and candidate checks that layer and pushes the result as
+# `candidate`. sign signs that digest, boot_gate installs and boots it, and
+# publish moves the `testing` tags only when both pass (the owner's decision
+# in tuna-os/tunaOS#5087).
 # Only a run on `bst` pushes; a branch run builds and stops before the push.
 
 on:
@@ -42,6 +44,9 @@ env:
   # and the cache-<name>-* CAS artifacts.
   IMAGE_NAME: athens
   IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+  # Hand-over between build_final, secure_boot_sign and candidate, by digest.
+  # No system tracks this name.
+  STAGING_NAME: athens-staging
   BST_TARGET: oci/athens.bst
   # BuildStream 2.8 (gnome-build-meta 51.1-69 requires it). Keep it equal
   # to the Justfile and to bst2_image below.
@@ -103,7 +108,7 @@ jobs:
       contents: read
       packages: write
     outputs:
-      digest: ${{ steps.push.outputs.digest }}
+      unsigned_digest: ${{ steps.stage.outputs.digest }}
     steps:
       # The AWS machine has its own 300 GB disk; the cleanup only costs time.
       - name: Free disk space
@@ -241,14 +246,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push the candidate to GHCR
-        id: push
+      - name: Stage the unsigned image
+        id: stage
         if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
         run: |
           set -euo pipefail
-          # Only the candidate: `publish` moves the other tags to this digest
-          # after `sign` and `boot_gate` pass.
-          ref="${IMAGE_REGISTRY}/${IMAGE_NAME}:candidate"
+          ref="${IMAGE_REGISTRY}/${STAGING_NAME}:unsigned-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           digestfile="${RUNNER_TEMP}/push-digest"
           sudo podman tag "localhost/${IMAGE_NAME}:latest" "$ref"
           pushed=false
@@ -263,13 +266,179 @@ jobs:
           digest=$(sudo cat "$digestfile")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push"; exit 1; }
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${digest}\` (candidate)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`${IMAGE_REGISTRY}/${STAGING_NAME}@${digest}\` (no Secure Boot signature)" >> "$GITHUB_STEP_SUMMARY"
+
+  # The only job with the Secure Boot key, as in tuna-os/brussels. A runner
+  # gives the secrets of a job to every process of the job, so the job is the
+  # boundary: it checks out nothing of this repository and never starts the
+  # image. The environment admits only `bst`; on another ref build_final stages
+  # nothing and this job skips. tests/test_secure_boot_environment.py holds it
+  # to a short list of steps.
+  secure_boot_sign:
+    needs: build_final
+    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.unsigned_digest != '' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    environment: secure-boot-signing
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      # An image without the signature must not go out, so a missing secret
+      # stops the run here, by name.
+      - name: Check the signing secrets
+        env:
+          TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
+          TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
+        run: |
+          missing=0
+          for name in TUNAOS_SB_KEY TUNAOS_SB_CERT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::the environment secure-boot-signing has no secret ${name}"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Checkout the Secure Boot tooling
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: tuna-os/tunaOS
+          # The commit tromso and brussels use. Move it only with a review of
+          # ci-sign.sh and image/sign-image.sh.
+          ref: c85cf546e42bdeaa7aaa551ae27381593f6d9444
+          path: .tunaos-secure-boot
+          sparse-checkout: |
+            installer-medium/secure-boot
+            scripts/lib
+          persist-credentials: false
+
+      - name: Pull the unsigned image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UNSIGNED_DIGEST: ${{ needs.build_final.outputs.unsigned_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$UNSIGNED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::not a digest: ${UNSIGNED_DIGEST}"; exit 1; }
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          sudo podman pull "${IMAGE_REGISTRY}/${STAGING_NAME}@${UNSIGNED_DIGEST}"
+          sudo podman tag "${IMAGE_REGISTRY}/${STAGING_NAME}@${UNSIGNED_DIGEST}" localhost/secure-boot-signing:latest
+
+      # sign-image.sh removes the public test signature that gnome-build-meta
+      # puts on systemd-boot, then signs systemd-boot and the kernel.
+      - name: Add the Secure Boot layer
+        env:
+          TUNAOS_SB_KEY: ${{ secrets.TUNAOS_SB_KEY }}
+          TUNAOS_SB_CERT: ${{ secrets.TUNAOS_SB_CERT }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sbsigntool rpm2cpio cpio
+          sudo --preserve-env=TUNAOS_SB_KEY,TUNAOS_SB_CERT \
+            .tunaos-secure-boot/installer-medium/secure-boot/image/sign-image.sh \
+            localhost/secure-boot-signing:latest localhost/secure-boot-signing:latest
+
+      - name: Push the signed image
+        id: push
+        run: |
+          set -euo pipefail
+          ref="${IMAGE_REGISTRY}/${STAGING_NAME}:signed-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          digestfile="${RUNNER_TEMP}/signed-digest"
+          sudo podman tag localhost/secure-boot-signing:latest "$ref"
+          pushed=false
+          for i in 1 2 3; do
+            if sudo podman push --compression-format=zstd --digestfile "$digestfile" "$ref"; then pushed=true; break; fi
+            echo "Retry $i..."; sleep 5
+          done
+          [ "$pushed" = true ] || { echo "::error::push of ${ref} failed three times"; exit 1; }
+          digest=$(sudo cat "$digestfile")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+  # Check the signed image without a key, then give it the candidate tag.
+  candidate:
+    needs: secure_boot_sign
+    if: ${{ !cancelled() && needs.secure_boot_sign.result == 'success' && needs.secure_boot_sign.outputs.digest != '' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Just
+        uses: extractions/setup-just@v4.0.0  # zizmor: ignore[unpinned-tools] pinning just-version would change the just release used
+
+      - name: Checkout the Secure Boot tooling
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: tuna-os/tunaOS
+          ref: c85cf546e42bdeaa7aaa551ae27381593f6d9444
+          path: .tunaos-secure-boot
+          sparse-checkout: |
+            installer-medium/secure-boot
+            scripts/lib
+          persist-credentials: false
+
+      - name: Pull the signed image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED_DIGEST: ${{ needs.secure_boot_sign.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGNED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::not a digest: ${SIGNED_DIGEST}"; exit 1; }
+          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          sudo podman pull "${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}"
+          sudo podman tag "${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}" "localhost/${IMAGE_NAME}:latest"
+
+      - name: Verify the Secure Boot layer
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sbsigntool rpm2cpio cpio
+          sudo .tunaos-secure-boot/installer-medium/secure-boot/image/verify-image.sh \
+            "localhost/${IMAGE_NAME}:latest" \
+            --reject-cert tests/fixtures/secure-boot/gnome-build-meta-snakeoil-vendor.crt
+
+      - name: Lint the signed image
+        run: just lint "localhost/${IMAGE_NAME}:latest"
+
+      # `publish` moves the other tags to this digest after `sign` and
+      # `boot_gate` pass.
+      - name: Tag the candidate
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED_DIGEST: ${{ needs.secure_boot_sign.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_TOKEN" | skopeo login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          copied=false
+          for i in 1 2 3; do
+            if skopeo copy --all --preserve-digests \
+                 "docker://${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}" \
+                 "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}:candidate"; then
+              copied=true
+              break
+            fi
+            echo "Retry $i..."; sleep 5
+          done
+          [ "$copied" = true ] || { echo "::error::tagging the candidate failed three times"; exit 1; }
+          echo "digest=${SIGNED_DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "- \`${IMAGE_REGISTRY}/${IMAGE_NAME}@${SIGNED_DIGEST}\` (candidate)" >> "$GITHUB_STEP_SUMMARY"
 
   # Sign the pushed digest, then verify it as a user would. The only job with
   # an OIDC token; it runs no code from this repository, only cosign.
   sign:
-    needs: build_final
-    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
+    needs: candidate
+    if: ${{ !cancelled() && needs.candidate.result == 'success' && needs.candidate.outputs.digest != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -290,7 +459,7 @@ jobs:
 
       - name: Sign the image (cosign keyless)
         env:
-          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.candidate.outputs.digest }}
         run: |
           set -euo pipefail
           ref="${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
@@ -313,19 +482,19 @@ jobs:
   # Install the candidate to a disk and boot it. The image prints the verdict
   # (files/boot-contract/).
   boot_gate:
-    needs: build_final
-    if: ${{ !cancelled() && needs.build_final.result == 'success' && needs.build_final.outputs.digest != '' }}
+    needs: candidate
+    if: ${{ !cancelled() && needs.candidate.result == 'success' && needs.candidate.outputs.digest != '' }}
     uses: $/.github/workflows/boot-gate.yml
     permissions:
       contents: read
       packages: read
     with:
-      digest: ${{ needs.build_final.outputs.digest }}
+      digest: ${{ needs.candidate.outputs.digest }}
 
   # Move the public tags to the digest that was signed and booted. No `latest`
   # and no `stable`: those need an owner decision (tuna-os/tunaOS#5129).
   publish:
-    needs: [build_final, sign, boot_gate]
+    needs: [candidate, sign, boot_gate]
     if: ${{ !cancelled() && needs.sign.result == 'success' && needs.boot_gate.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -335,7 +504,7 @@ jobs:
       - name: Tag the candidate
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGE_DIGEST: ${{ needs.build_final.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.candidate.outputs.digest }}
         run: |
           set -euo pipefail
           echo "$GITHUB_TOKEN" | skopeo login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
@@ -352,4 +521,27 @@ jobs:
             done
             [ "$copied" = true ] || { echo "::error::tagging ${tag} failed three times"; exit 1; }
             echo "- \`${image}:${tag}\` is \`${IMAGE_DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  # Staging holds a full image for each push. After a publish nothing needs
+  # them. A failed run keeps its images, so boot-gate.yml can still test them.
+  cleanup_staging:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - name: Delete the staging versions
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          base="/orgs/${OWNER}/packages/container/${STAGING_NAME}/versions"
+          for id in $(gh api --paginate "${base}?per_page=100" --jq '.[].id'); do
+            [[ "$id" =~ ^[0-9]+$ ]] || continue
+            gh api -X DELETE "${base}/${id}" || echo "::warning::staging version ${id} stays"
           done

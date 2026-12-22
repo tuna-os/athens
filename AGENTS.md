@@ -54,6 +54,8 @@ hours and CI has the caches.
 
 - Only a run on `bst` pushes, and only to testing tags. `latest`, `stable` and
   the website chooser are decisions for the owner.
+- Only the job `secure_boot_sign` may read the Secure Boot key, and it runs no
+  code of this repository (`tests/test_secure_boot_environment.py`).
 - `just lint` runs `scripts/check-image-access.sh`: no stored password, no
   passwordless sudo, no autologin. Never relax it to get a build through.
 - Builds run on GitHub's runners. AWS (`runner=runs-on`) needs tuna-os/ci

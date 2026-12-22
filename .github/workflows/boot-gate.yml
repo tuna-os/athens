@@ -14,14 +14,23 @@ on:
   workflow_dispatch:
     inputs:
       digest:
-        description: 'Digest of ghcr.io/tuna-os/athens to boot (sha256:...)'
+        description: 'Digest of the image to boot (sha256:...)'
         required: true
         type: string
+      image:
+        # athens-staging holds what a build made before its Secure Boot
+        # signature.
+        description: 'Name of the image on ghcr.io/tuna-os'
+        type: choice
+        default: athens
+        options:
+          - athens
+          - athens-staging
 
 permissions: {}
 
 env:
-  IMAGE_NAME: athens
+  IMAGE_NAME: ${{ inputs.image || 'athens' }}
   IMAGE_REGISTRY: ghcr.io/tuna-os
 
 jobs:
