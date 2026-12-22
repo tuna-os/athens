@@ -52,7 +52,7 @@ jobs:
 
   lint-buildstream:
     name: BuildStream structural lint
-    uses: tuna-os/bst-ci/.github/workflows/lint-bst.yml@e4927b24a31e0a91e24009fb334fadd2618c9dac  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    uses: tuna-os/bst-ci/.github/workflows/lint-bst.yml@9388452a98b9108af98c2d4bba03e89024ae866e  # main  # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     with:
       elements_roots: elements
       strict: false
