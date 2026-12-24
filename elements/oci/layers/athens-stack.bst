@@ -16,3 +16,10 @@ depends:
   # GNOME OS's in the layer.
   - os-release.bst
   - branding/athens.bst
+
+(?):
+# Apple Silicon: firmware handoff and the Stage 2 boot chain.
+- aurora == true:
+    depends:
+      (>):
+      - aurora/system.bst

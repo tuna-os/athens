@@ -6,6 +6,9 @@ workflows:
     '.github/workflows/actions-security.yml':
         - 'actions/checkout@v7.0.1'
         - 'zizmorcore/zizmor-action@v0.8.1'
+    '.github/workflows/aurora.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'extractions/setup-just@v4.0.0'
     '.github/workflows/boot-gate.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
