@@ -139,7 +139,7 @@ lint image_ref=("localhost/" + image_name + ":latest"):
     $SUDO_CMD podman run --rm -i --pull=never "{{image_ref}}" sh -s -- / < scripts/check-image-access.sh
 
 # The virtual environment is for hypothesis, which the contract tests do not
-# need. `examples` is the bound for each of the nine targets.
+# need. `examples` is the bound for each of the ten targets.
 # Fuzz the parsers of scripts/ownership_metadata.py.
 fuzz examples="1500":
     #!/usr/bin/env bash
