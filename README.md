@@ -197,6 +197,12 @@ yamllint -d relaxed .
 Install yamllint in a virtual environment if your system Python refuses
 `pip install`.
 
+`just fuzz` feeds malformed OCI layouts and sidecars to the parsers of
+`scripts/ownership_metadata.py`, which must refuse them through `_fail`. It
+installs hypothesis in `.cache/fuzz-venv` and takes one or two minutes. CI does
+not run it. `KNOWN_FAULTS` in `tests/fuzz_ownership_metadata.py` lists the
+faults to fix in Dakota, because that script is a copy.
+
 Pull requests and pushes to `bst` also run `actions-security.yml`, which checks
 the workflows themselves:
 

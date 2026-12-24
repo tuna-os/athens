@@ -138,6 +138,17 @@ lint image_ref=("localhost/" + image_name + ":latest"):
     $SUDO_CMD podman run --rm --privileged --pull=never "{{image_ref}}" bootc container lint
     $SUDO_CMD podman run --rm -i --pull=never "{{image_ref}}" sh -s -- / < scripts/check-image-access.sh
 
+# The virtual environment is for hypothesis, which the contract tests do not
+# need. `examples` is the bound for each of the ten targets.
+# Fuzz the parsers of scripts/ownership_metadata.py.
+fuzz examples="1500":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    venv=.cache/fuzz-venv
+    [ -x "$venv/bin/pip" ] || python3 -m venv "$venv"
+    "$venv/bin/pip" install --quiet --disable-pip-version-check hypothesis==6.177.3
+    FUZZ_EXAMPLES="{{examples}}" timeout 600 "$venv/bin/python" tests/fuzz_ownership_metadata.py
+
 bst *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
