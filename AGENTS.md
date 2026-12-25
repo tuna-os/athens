@@ -19,6 +19,7 @@ on top of GNOME OS. It is a sibling of `tuna-os/tromso` (KDE) and
 ## Commands
 
 ```bash
+python3 -m pip install -r tests/requirements.txt       # once, in a venv
 python3 -m unittest discover -s tests -p 'test_*.py'   # contract tests
 just bst show oci/athens.bst                           # resolve the graph
 gh actions-lock && gh actions-lock --verify            # after a workflow edit
