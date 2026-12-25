@@ -6,8 +6,15 @@
 # Usage: check-image-access.sh [ROOT]    (ROOT defaults to /)
 set -eu
 
+# A boolean that is on, as LightDM and GDM may read it: "1", or "true" in any case.
+on='([Tt][Rr][Uu][Ee]|1)'
+
 # A LightDM line that logs in a user or the guest by itself.
-lightdm_autologin='^[[:space:]]*autologin-(user[[:space:]]*=[[:space:]]*[^[:space:]]|guest[[:space:]]*=[[:space:]]*[Tt]rue)'
+lightdm_autologin="^[[:space:]]*autologin-(user[[:space:]]*=[[:space:]]*[^[:space:]]|guest[[:space:]]*=[[:space:]]*$on)"
+
+# agetty's autologin, quoted or not: "-a" alone or behind flags that take no
+# value ("-Jaroot"), and "--autologin" or any abbreviation of it ("--autol").
+agetty_autologin="--autologin|agetty.*[[:space:]][\"']?(-[8cEhiJmnNpRsUw]*a|--a[utologin]*([[:space:]=\"']|\$))"
 
 root="${1:-/}"
 root="${root%/}"
@@ -27,6 +34,14 @@ has() {
 # that starts a rule, not a comment.
 has_rule() {
     [ -f "$1" ] && grep -Ev '^[[:space:]]*#([^0-9]|$)' "$1" | grep -Eq -- "$2"
+}
+
+# has_command FILE REGEX: "has" for a systemd unit, where a line that ends in
+# "\" goes on in the next one that is not a comment.
+has_command() {
+    [ -f "$1" ] && grep -v '^[[:space:]]*[#;]' "$1" |
+        sed -e :a -e '/\\$/{' -e '$!{' -e N -e 's/\\\n/ /' -e ba -e '}' -e '}' |
+        grep -Eq -- "$2"
 }
 
 # /etc as shipped, plus the two places an image keeps the copy that seeds it.
@@ -68,7 +83,7 @@ for etc in etc usr/etc usr/share/factory/etc; do
         fi
     done
 
-    if has "$dir/gdm/custom.conf" '^[[:space:]]*(Automatic|Timed)LoginEnable[[:space:]]*=[[:space:]]*[Tt]rue'; then
+    if has "$dir/gdm/custom.conf" "^[[:space:]]*(Automatic|Timed)LoginEnable[[:space:]]*=[[:space:]]*$on"; then
         fail "/$etc/gdm/custom.conf: display manager autologin"
     fi
 done
@@ -80,10 +95,10 @@ for file in "$root"/usr/share/lightdm/lightdm.conf.d/*; do
 done
 
 # A getty unit can be replaced whole as well as extended by a drop-in, and
-# agetty spells the option "-a" too, with its value apart or attached.
+# agetty spells the option in several ways (see agetty_autologin).
 for dir in "$root/usr/lib/systemd/system" "$root/etc/systemd/system"; do
     for file in "$dir"/*getty*.d/* "$dir"/*getty*.service; do
-        if has "$file" '--autologin|agetty.*[[:space:]]-a'; then
+        if has_command "$file" "$agetty_autologin"; then
             fail "${file#"$root"}: console autologin"
         fi
     done

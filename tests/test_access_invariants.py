@@ -29,16 +29,23 @@ FORBIDDEN = {
     "passwordless sudo": re.compile(r"\bNOPASSWD\b|!\s*authenticate\b"),
     "passwordless login group": re.compile(r"\bnopasswdlogin\b"),
     "autologin": re.compile(
-        r"^\s*Autologin\s*=|autologin-user\s*=|autologin-guest\s*=\s*[Tt]rue"
+        r"^\s*Autologin\s*=|autologin-user\s*=|autologin-guest\s*=\s*(?:(?i:true)|1)"
         r"|(?:Automatic|Timed)Login(?:Enable)?\s*=|--autologin\b"
-        r"|\bagetty\b.*\s-a"
+        r"""|\bagetty\b.*\s["']?(?:-[8cEhiJmnNpRsUw]*a|--a[utologin]*(?=[\s="']|$))"""
     ),
 }
 
 
 def violations(text: str) -> list[tuple[int, str]]:
     found = []
-    for number, line in enumerate(text.splitlines(), start=1):
+    lines = text.splitlines()
+    for number, line in enumerate(lines, start=1):
+        # An agetty command may go on in the following lines.
+        following = number
+        while "agetty" in line and line.endswith("\\") and following < len(lines):
+            if not lines[following].lstrip().startswith("#"):
+                line = line[:-1] + " " + lines[following]
+            following += 1
         comment = line.lstrip().startswith("#")
         # In sudoers "#" and digits is a user ID that starts a rule.
         uid_rule = re.match(r"\s*#\d", line)
@@ -86,6 +93,15 @@ class SourceAccessInvariantTests(unittest.TestCase):
             "autologin-guest=true": "autologin",
             "ExecStart=-/sbin/agetty -aroot %I": "autologin",
             "ExecStart=-agetty --autologin root %I": "autologin",
+            "autologin-guest=1": "autologin",
+            "autologin-guest = TRUE": "autologin",
+            "TimedLoginEnable=1": "autologin",
+            "ExecStart=-/sbin/agetty -Jaroot %I": "autologin",
+            "ExecStart=-/sbin/agetty -8Ja root %I": "autologin",
+            "ExecStart=-/sbin/agetty '-aroot' %I": "autologin",
+            "ExecStart=-/sbin/agetty --autol root %I": "autologin",
+            "ExecStart=-/sbin/agetty --a=root %I": "autologin",
+            "ExecStart=-/sbin/agetty \\\n  -a root %I": "autologin",
             "ExecStart=-/sbin/agetty -a root --noclear %I": "autologin",
         }
         for line, name in samples.items():
@@ -93,6 +109,7 @@ class SourceAccessInvariantTests(unittest.TestCase):
                 self.assertIn((1, name), violations(line))
 
         self.assertEqual(violations("# RootPassword=root\n  # NOPASSWD\nchmod 4755 /usr/bin/passwd"), [])
+        self.assertEqual(violations("autologin-guest=0\nagetty -La %I\nagetty --noclear %I"), [])
 
 
 @unittest.skipIf(shutil.which("sh") is None, "no POSIX shell")
@@ -115,6 +132,10 @@ class ImageAccessCheckTests(unittest.TestCase):
                 "etc/group": "root:x:0:\nnopasswdlogin:x:990:\nwheel:x:10:athens\n",
                 "etc/sudoers": "# %wheel ALL=(ALL) NOPASSWD: ALL\n# Defaults !authenticate\n%wheel ALL=(ALL) ALL\n",
                 "etc/lightdm/lightdm.conf": "[Seat:*]\n#autologin-user=\nautologin-user=\nautologin-guest=false\n",
+                "etc/lightdm/lightdm.conf.d/0.conf": "[Seat:*]\nautologin-guest=0\n",
+                "usr/etc/gdm/custom.conf": "[daemon]\nAutomaticLoginEnable=0\nTimedLoginEnable=0\n",
+                # -L takes an optional value, so "a" here is its value.
+                "etc/systemd/system/serial-getty@.service": "[Service]\nExecStart=-/sbin/agetty -La --noclear \\\n  --keep-baud %I\n",
                 "etc/gdm/custom.conf": "[daemon]\nAutomaticLoginEnable=False\nTimedLoginEnable=False\n",
                 "usr/lib/systemd/system/getty@.service": "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset --noclear - ${TERM}\n",
                 "usr/lib/credstore/firstboot.locale": "C.UTF-8\n",
@@ -183,8 +204,42 @@ class ImageAccessCheckTests(unittest.TestCase):
                 "[Service]\nExecStart=\nExecStart=-/sbin/agetty -aroot %I\n",
                 "console autologin",
             ),
+            "usr/share/lightdm/lightdm.conf.d/guest.conf": (
+                "[Seat:*]\nautologin-guest=1\n",
+                "display manager autologin",
+            ),
+            "usr/share/factory/etc/lightdm/lightdm.conf": (
+                "[Seat:*]\nautologin-guest=TRUE\n",
+                "display manager autologin",
+            ),
+            "usr/share/factory/etc/gdm/custom.conf": (
+                "[daemon]\nTimedLoginEnable=1\n",
+                "display manager autologin",
+            ),
         }
-        for name, (content, message) in cases.items():
+        cases = list(cases.items())
+        # Other spellings of the same settings, each alone in its root.
+        cases += [
+            ("etc/gdm/custom.conf", (f"[daemon]\n{line}\n", "display manager autologin"))
+            for line in ("TimedLoginEnable=TRUE", "AutomaticLoginEnable=1")
+        ]
+        cases += [
+            (
+                "etc/systemd/system/getty@tty1.service.d/a.conf",
+                (f"[Service]\nExecStart=\nExecStart=-/sbin/agetty {arguments} %I\n", "console autologin"),
+            )
+            for arguments in (
+                "-Jaroot",
+                "-8Ja root",
+                "'-aroot'",
+                '"--autologin" root',
+                "--autol root",
+                "--a=root",
+                "\\\n  -a root",
+                "--noclear \\\n# comment\n  -a root",
+            )
+        ]
+        for name, (content, message) in cases:
             with self.subTest(file=name):
                 result = self.run_check({name: content})
 
