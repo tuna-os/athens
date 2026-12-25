@@ -3,7 +3,7 @@
 Those parsers read OCI layouts and JSON sidecars that other tools wrote, and
 must refuse bad input through _fail() and in no other way. The name has no
 test_ prefix, so the contract tests do not collect this file: it needs
-hypothesis, and they need only the standard library.
+hypothesis, which tests/requirements.txt does not list.
 """
 from __future__ import annotations
 
