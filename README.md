@@ -185,16 +185,18 @@ cosign verify ghcr.io/tuna-os/athens:testing \
 `run-report.yml` reports where each build spent its time. Installer and
 promotion workflows are not set up yet.
 
-To run the contract tests and YAML lint locally (Python 3 standard library and
-`git`; yamllint 1.37.1 is the version `test.yml` installs):
+To run the contract tests and YAML lint locally (Python 3, `git` and the PyYAML
+that `tests/requirements.txt` pins; yamllint 1.37.1 is the version `test.yml`
+installs):
 
 ```bash
+python3 -m pip install -r tests/requirements.txt
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 -m pip install yamllint==1.37.1
 yamllint -d relaxed .
 ```
 
-Install yamllint in a virtual environment if your system Python refuses
+Install both in a virtual environment if your system Python refuses
 `pip install`.
 
 `just fuzz` feeds malformed OCI layouts and sidecars to the parsers of

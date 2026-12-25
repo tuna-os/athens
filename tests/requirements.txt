@@ -1,0 +1,2 @@
+# What the contract tests import beyond the standard library.
+PyYAML==6.0.5
