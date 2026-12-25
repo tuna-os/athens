@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   check:
-    uses: tuna-os/bst-ci/.github/workflows/staleness-check.yml@2cecbf9078ad937d9e27dca41ca8e95aa8a9b9bd # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
+    uses: tuna-os/bst-ci/.github/workflows/staleness-check.yml@197cea0de14816ca71d736ce2ec3afcc05aa818a # main # zizmor: ignore[ref-version-mismatch] pinned to a reviewed main commit
     permissions:
       actions: read # list the build runs
       issues: write # open, update and close the alert
