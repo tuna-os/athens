@@ -29,8 +29,9 @@ FORBIDDEN = {
     "passwordless sudo": re.compile(r"\bNOPASSWD\b|!\s*authenticate\b"),
     "passwordless login group": re.compile(r"\bnopasswdlogin\b"),
     "autologin": re.compile(
-        r"^\s*Autologin\s*=|autologin-user\s*=|AutomaticLogin(?:Enable)?\s*=|--autologin\b"
-        r"|\bagetty\b.*\s-a\s"
+        r"^\s*Autologin\s*=|autologin-user\s*=|autologin-guest\s*=\s*[Tt]rue"
+        r"|(?:Automatic|Timed)Login(?:Enable)?\s*=|--autologin\b"
+        r"|\bagetty\b.*\s-a"
     ),
 }
 
@@ -38,9 +39,14 @@ FORBIDDEN = {
 def violations(text: str) -> list[tuple[int, str]]:
     found = []
     for number, line in enumerate(text.splitlines(), start=1):
-        if line.lstrip().startswith("#"):
-            continue
-        found.extend((number, name) for name, pattern in FORBIDDEN.items() if pattern.search(line))
+        comment = line.lstrip().startswith("#")
+        # In sudoers "#" and digits is a user ID that starts a rule.
+        uid_rule = re.match(r"\s*#\d", line)
+        found.extend(
+            (number, name)
+            for name, pattern in FORBIDDEN.items()
+            if (not comment or (uid_rule and name == "passwordless sudo")) and pattern.search(line)
+        )
     return found
 
 
@@ -71,10 +77,14 @@ class SourceAccessInvariantTests(unittest.TestCase):
             "sed -i 's/^root:[^:]*:/root::/' /etc/shadow": "password set or blanked",
             "echo '%wheel ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/wheel": "passwordless sudo",
             "Defaults !authenticate": "passwordless sudo",
+            "#1000 ALL=(ALL) NOPASSWD: ALL": "passwordless sudo",
             "m athens nopasswdlogin": "passwordless login group",
             "Autologin=yes": "autologin",
             "autologin-user=athens": "autologin",
             "AutomaticLoginEnable=True": "autologin",
+            "TimedLoginEnable=true": "autologin",
+            "autologin-guest=true": "autologin",
+            "ExecStart=-/sbin/agetty -aroot %I": "autologin",
             "ExecStart=-agetty --autologin root %I": "autologin",
             "ExecStart=-/sbin/agetty -a root --noclear %I": "autologin",
         }
@@ -104,8 +114,8 @@ class ImageAccessCheckTests(unittest.TestCase):
                 "etc/shadow": "root:!*:19000::::::\nlightdm:!:19000::::::\ndaemon:*:19000::::::\nold:!$y$j9T$salt$hash:19000::::::\n",
                 "etc/group": "root:x:0:\nnopasswdlogin:x:990:\nwheel:x:10:athens\n",
                 "etc/sudoers": "# %wheel ALL=(ALL) NOPASSWD: ALL\n# Defaults !authenticate\n%wheel ALL=(ALL) ALL\n",
-                "etc/lightdm/lightdm.conf": "[Seat:*]\n#autologin-user=\nautologin-user=\n",
-                "etc/gdm/custom.conf": "[daemon]\nAutomaticLoginEnable=False\n",
+                "etc/lightdm/lightdm.conf": "[Seat:*]\n#autologin-user=\nautologin-user=\nautologin-guest=false\n",
+                "etc/gdm/custom.conf": "[daemon]\nAutomaticLoginEnable=False\nTimedLoginEnable=False\n",
                 "usr/lib/systemd/system/getty@.service": "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset --noclear - ${TERM}\n",
                 "usr/lib/credstore/firstboot.locale": "C.UTF-8\n",
             }
@@ -159,6 +169,19 @@ class ImageAccessCheckTests(unittest.TestCase):
             "usr/lib/credstore/passwd.hashed-password.root": (
                 "$y$j9T$salt$hash\n",
                 "root password stored in the image",
+            ),
+            "etc/sudoers.d/uid": ("#1000 ALL=(ALL) NOPASSWD: ALL\n", "NOPASSWD rule"),
+            "usr/etc/gdm/custom.conf": (
+                "[daemon]\nTimedLoginEnable=true\nTimedLogin=athens\nTimedLoginDelay=1\n",
+                "display manager autologin",
+            ),
+            "etc/lightdm/lightdm.conf": (
+                "[Seat:*]\nautologin-guest=true\n",
+                "display manager autologin",
+            ),
+            "etc/systemd/system/getty@tty1.service.d/a.conf": (
+                "[Service]\nExecStart=\nExecStart=-/sbin/agetty -aroot %I\n",
+                "console autologin",
             ),
         }
         for name, (content, message) in cases.items():

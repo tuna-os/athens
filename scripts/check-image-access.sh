@@ -6,6 +6,9 @@
 # Usage: check-image-access.sh [ROOT]    (ROOT defaults to /)
 set -eu
 
+# A LightDM line that logs in a user or the guest by itself.
+lightdm_autologin='^[[:space:]]*autologin-(user[[:space:]]*=[[:space:]]*[^[:space:]]|guest[[:space:]]*=[[:space:]]*[Tt]rue)'
+
 root="${1:-/}"
 root="${root%/}"
 status=0
@@ -18,6 +21,12 @@ fail() {
 # has FILE REGEX: true when a line of FILE that is not a comment matches REGEX.
 has() {
     [ -f "$1" ] && grep -v '^[[:space:]]*#' "$1" | grep -Eq -- "$2"
+}
+
+# has_rule FILE REGEX: "has" for sudoers, where "#" and digits is a user ID
+# that starts a rule, not a comment.
+has_rule() {
+    [ -f "$1" ] && grep -Ev '^[[:space:]]*#([^0-9]|$)' "$1" | grep -Eq -- "$2"
 }
 
 # /etc as shipped, plus the two places an image keeps the copy that seeds it.
@@ -44,37 +53,37 @@ for etc in etc usr/etc usr/share/factory/etc; do
     fi
 
     for file in "$dir/sudoers" "$dir"/sudoers.d/*; do
-        if has "$file" 'NOPASSWD'; then
+        if has_rule "$file" 'NOPASSWD'; then
             fail "${file#"$root"}: NOPASSWD rule"
         fi
         # "Defaults !authenticate" does for every rule what NOPASSWD does for one.
-        if has "$file" '![[:space:]]*authenticate'; then
+        if has_rule "$file" '![[:space:]]*authenticate'; then
             fail "${file#"$root"}: sudo authentication turned off"
         fi
     done
 
     for file in "$dir/lightdm/lightdm.conf" "$dir"/lightdm/lightdm.conf.d/* "$dir"/xdg/lightdm/lightdm.conf.d/*; do
-        if has "$file" '^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*[^[:space:]]'; then
+        if has "$file" "$lightdm_autologin"; then
             fail "${file#"$root"}: display manager autologin"
         fi
     done
 
-    if has "$dir/gdm/custom.conf" '^[[:space:]]*AutomaticLoginEnable[[:space:]]*=[[:space:]]*[Tt]rue'; then
+    if has "$dir/gdm/custom.conf" '^[[:space:]]*(Automatic|Timed)LoginEnable[[:space:]]*=[[:space:]]*[Tt]rue'; then
         fail "/$etc/gdm/custom.conf: display manager autologin"
     fi
 done
 
 for file in "$root"/usr/share/lightdm/lightdm.conf.d/*; do
-    if has "$file" '^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*[^[:space:]]'; then
+    if has "$file" "$lightdm_autologin"; then
         fail "${file#"$root"}: display manager autologin"
     fi
 done
 
 # A getty unit can be replaced whole as well as extended by a drop-in, and
-# agetty spells the option "-a" too.
+# agetty spells the option "-a" too, with its value apart or attached.
 for dir in "$root/usr/lib/systemd/system" "$root/etc/systemd/system"; do
     for file in "$dir"/*getty*.d/* "$dir"/*getty*.service; do
-        if has "$file" '--autologin|agetty.*[[:space:]]-a[[:space:]]'; then
+        if has "$file" '--autologin|agetty.*[[:space:]]-a'; then
             fail "${file#"$root"}: console autologin"
         fi
     done
