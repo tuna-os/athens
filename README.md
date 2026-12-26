@@ -205,6 +205,10 @@ installs hypothesis in `.cache/fuzz-venv` and takes one or two minutes. CI does
 not run it. `KNOWN_FAULTS` in `tests/fuzz_ownership_metadata.py` lists the
 faults to fix in Dakota, because that script is a copy.
 
+`just mutate` changes one operator at a time in a scratch copy of the same
+script and fails when its unit tests still pass. It needs only `python3` and
+takes less than a minute. CI does not run it.
+
 Pull requests and pushes to `bst` also run `actions-security.yml`, which checks
 the workflows themselves:
 
