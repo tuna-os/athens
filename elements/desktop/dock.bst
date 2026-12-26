@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/dock.git
   track: main
-  ref: 8.3.3-40-g5673a4426444204e7316966d6effac936131f399
+  ref: 9.1.0-0-g787cf7edc05c1d0935b27a58953110e15cd400c5
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

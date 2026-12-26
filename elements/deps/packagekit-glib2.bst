@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:PackageKit/PackageKit.git
   track: main
-  ref: v1.4.0-8-g2c68345cd19a603758e147d37f200bd62b197564
+  ref: v1.4.0-334-g09ef06d6368b3e36279f98ae66ffdeaf35229c45
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

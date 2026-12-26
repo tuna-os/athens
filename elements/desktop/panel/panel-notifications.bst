@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/panel-notifications
   track: main
-  ref: 7.1.1-154-ga448f173dfed86478944d4a03002b6eff8c322e8
+  ref: 7.1.1-175-ge234ecc5138fff0ee591b3694adaf0382769285f
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

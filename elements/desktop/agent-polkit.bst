@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/pantheon-agent-polkit.git
   track: main
-  ref: 8.1.0-17-g8a3785a4ccaf7f063fc8e5967fd9923725f8592e
+  ref: 8.1.0-21-g6789227448460264da0cc67ae41b386351030ba8
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/feedback.git
   track: main
-  ref: 8.1.1-41-g397d6327a56df362ca9ee2049bc2ec4ac2bd2958
+  ref: 8.1.1-51-gbe2cc8df0c83e548056f7067945deea66b7ad06f
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-mouse-touchpad.git
   track: main
-  ref: 8.1.0-71-g370da929b37d151fb0ca9661173df9bcf0e7e154
+  ref: 9.0.0-0-g00fdf0505526c1e8d9534fd00fa9366717ab3a52
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

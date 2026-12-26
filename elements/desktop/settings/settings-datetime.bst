@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-datetime.git
   track: main
-  ref: 8.1.0-57-gc4de7a3fe66454f327a2162f3ee5b0ff194bb8e0
+  ref: 9.0.0-2-gb3282a9aa733f963032d97bbc539ba3fd752d151
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/quick-settings
   track: main
-  ref: 1.4.0-22-gfb721d4b5640a2a25ae011370c8fe8aaff8d93f4
+  ref: 1.4.0-25-g24a5608e2eeef71daaa2942f61725fa0811b38e1
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

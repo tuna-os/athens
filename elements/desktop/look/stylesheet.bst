@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/stylesheet.git
   track: main
-  ref: 8.2.2-46-g5955a2ce3992dfaf79742ed9025bb17335e893da
+  ref: 8.2.2-47-gd46c5c6ed083094b5ca4b084733094ffb81634c1
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

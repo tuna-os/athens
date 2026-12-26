@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/greeter.git
   track: main
-  ref: 8.1.2-64-g824e7553d29a7437df18888f64446b86725e7728
+  ref: 8.1.2-69-g4afbb93fd655ea2f5eafc090764147641ea6b521
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

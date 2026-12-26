@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-onlineaccounts.git
   track: main
-  ref: 8.0.2-42-g2f370b8a0d916a34706fcf4b1887b4bddb52372e
+  ref: 8.0.2-44-g438ed76478a392093b6e5777883b6faaca8a32df
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

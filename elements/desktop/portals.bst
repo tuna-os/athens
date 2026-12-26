@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/portals.git
   track: main
-  ref: 8.2.0-53-g9d6fd99e69ebb37279d0395e2cc83e6a11f80f26
+  ref: 9.0.0-0-gfeebeab40e13c9d3f23c20ec0750ebf6a0ba6b7e
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
