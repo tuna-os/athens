@@ -21,9 +21,6 @@ freedesktop-sdk.bst:vm/config/*
 freedesktop-sdk.bst:integration/extra-fs.bst
 freedesktop-sdk.bst:components/flatpak-minimal-image.bst
 freedesktop-sdk.bst:components/_private/sbsigntools.bst
-freedesktop-sdk.bst:components/_private/fwupd-efi.bst
-freedesktop-sdk.bst:components/libjcat.bst
-freedesktop-sdk.bst:components/udisks.bst
 
 # The kernel. Dakota's kernel trusts Dakota's Secure Boot module key
 # (core/linux-module-cert.bst). Athens uses GNOME's module certificate

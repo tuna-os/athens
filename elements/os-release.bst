@@ -12,6 +12,16 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
+# Staged after GNOME OS's os-release, whose two files this one replaces.
+depends:
+- gnome-build-meta.bst:oci/integration/os-release.bst
+
+public:
+  bst:
+    overlap-whitelist:
+    - "%{sysconfdir}/os-release"
+    - "%{indep-libdir}/os-release"
+
 variables:
   strip-binaries: ""
 

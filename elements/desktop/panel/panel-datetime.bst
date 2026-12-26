@@ -15,7 +15,7 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
-- deps/libevolution-minimal.bst
+- gnome-build-meta.bst:core-deps/evolution-data-server.bst
 - freedesktop-sdk.bst:components/gsettings-desktop-schemas.bst
 - freedesktop-sdk.bst:components/glib.bst
 - gnome-build-meta.bst:sdk/gtk.bst

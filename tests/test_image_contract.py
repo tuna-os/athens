@@ -49,6 +49,19 @@ class AthensImageContractTests(unittest.TestCase):
         self.assertFalse(list(update_dir.glob("*.transfer")))
         self.assertFalse(signing_key.exists())
 
+    def test_no_second_copy_of_a_gnome_os_library(self) -> None:
+        # GNOME OS ships gnome-build-meta's builds of these. A second build
+        # overwrites its files, and overlaps are fatal (run 51914117536).
+        second_copy = re.compile(
+            r"^\s*- (freedesktop-sdk\.bst:components/(?:fwupd|udisks)\.bst"
+            r"|deps/libevolution\S*\.bst)$", re.M)
+        found = [
+            f"{path.relative_to(ROOT)}: {name}"
+            for path in (ROOT / "elements").rglob("*.bst") if path.is_file()
+            for name in second_copy.findall(path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(found, [])
+
     def test_git_crates_use_the_alias_that_git_mirrors_gives(self) -> None:
         # cargo2 registers the `repo` of the ref but fetches the mirrored URL.
         # When the two differ, BuildStream stops with "URL was not seen at
