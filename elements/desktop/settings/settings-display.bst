@@ -17,3 +17,4 @@ depends:
 - gnome-build-meta.bst:sdk/libadwaita.bst
 - gnome-build-meta.bst:sdk/gtk.bst
 - deps/granite-7.bst
+- deps/pantheon-wayland.bst
