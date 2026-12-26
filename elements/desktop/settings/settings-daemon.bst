@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-daemon.git
   track: main
-  ref: 8.5.0-42-gdc993d93cde633ba43e0df5f09f08b802426b030
+  ref: 9.1.0-0-g6718beb5c4afa07c026dfc3fcccbcde35cbed48b
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

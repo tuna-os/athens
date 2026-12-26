@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/panel-sound
   track: main
-  ref: 8.0.3-39-g649ec3ca43556b6805865452cc10abbee4ec1659
+  ref: 8.0.3-82-g8cedd76b05b79408efbb58510f78b2d9e4ba5599
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

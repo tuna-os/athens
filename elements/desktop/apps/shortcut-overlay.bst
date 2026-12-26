@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/shortcut-overlay.git
   track: main
-  ref: 8.1.0-79-g277a7812ef0944a811a61f6164c0e9e3e1b3448d
+  ref: 8.1.0-81-g459a0a15c51eebaeaaef4660c3e938d6a4e470bf
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

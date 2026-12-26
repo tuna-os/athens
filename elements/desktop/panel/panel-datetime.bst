@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/panel-datetime
   track: main
-  ref: 2.4.2-66-gd0b3a703a7efbb5b3040d7be1ccb616eeb919c54
+  ref: 2.4.2-108-g330132f7e6e0089f93db838b0cbf320926a78294
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
