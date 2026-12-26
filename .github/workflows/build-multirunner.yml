@@ -18,6 +18,16 @@ on:
     - cron: '0 12 * * *'
   workflow_dispatch:
     inputs:
+      arch:
+        # aarch64 is a build check: it compiles, exports and lints the image
+        # on GitHub's arm runners and publishes nothing. The schedule builds
+        # x86_64.
+        description: 'Architecture (aarch64 publishes nothing)'
+        type: choice
+        default: x86_64
+        options:
+          - x86_64
+          - aarch64
       push_image:
         description: 'Push the image to GHCR (only a run on bst pushes)'
         type: boolean
@@ -59,7 +69,7 @@ env:
   BST2_IMAGE: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.arch || 'x86_64' }}
   # A build takes hours; queue rather than cancel (brussels #66).
   cancel-in-progress: false
 
@@ -76,13 +86,15 @@ jobs:
     with:
       image_name: athens
       bst_target: oci/athens.bst
+      # bst-ci keeps the aarch64 caches under an -aarch64 suffix.
+      arch: ${{ inputs.arch || 'x86_64' }}
       # Keep this equal to BST2_IMAGE above: bst-ci's default is still
       # BuildStream 2.7.
       bst2_image: registry.gitlab.com/freedesktop-sdk/infrastructure/freedesktop-sdk-docker-images/bst2@sha256:ca6001c4fb10ddab1a6d48d50f781e09bcf9525321338ab2935962dd4f5196cc
       num_chunks: ${{ inputs.num_chunks || '4' }}
       core_budget_minutes: "300"
       core_runner_label: >-
-        ${{ inputs.runner == 'runs-on'
+        ${{ inputs.runner == 'runs-on' && inputs.arch != 'aarch64'
         && format('runs-on={0}/runner=bst-amd64', github.run_id) || '' }}
       # Core and chunks push their CAS when they hit the budget, and the
       # next run resumes from it. A real build error still fails the job.
@@ -108,7 +120,7 @@ jobs:
     # Ubuntu 26.04 on AWS too: podman 4.9 of the pool's default 24.04 made
     # the exported root fail the ownership check (brussels run 51039172911).
     runs-on: >-
-      ${{ inputs.runner == 'runs-on'
+      ${{ inputs.arch == 'aarch64' && 'ubuntu-26.04-arm' || inputs.runner == 'runs-on'
       && format('runs-on={0}/runner=bst-amd64/image=ubuntu26-full-x64', github.run_id) || 'ubuntu-26.04' }}
     timeout-minutes: 360
     permissions:
@@ -169,10 +181,11 @@ jobs:
           # `latest` on bst; ref-<hash> on any other ref, whose run must not
           # write bst's archives (tuna-os/bst-ci README).
           CACHE_TAG: ${{ needs.multirunner.outputs.cache_tag || 'latest' }}
+          ARCH_SUFFIX: ${{ inputs.arch == 'aarch64' && '-aarch64' || '' }}
         run: |
           mkdir -p ~/.cache/buildstream
           REPO_LOWER=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
-          BASE="ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}"
+          BASE="ghcr.io/${REPO_LOWER}/cache-${IMAGE_NAME}${ARCH_SUFFIX}"
 
           restore_first() { # <stage> <tag>...: the first tag that restores
             local stage="$1" tag tried=" "
@@ -244,18 +257,19 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # Only the default branch publishes. Keep the
+      # Only the default branch publishes, and only x86_64: an aarch64 run
+      # stages nothing, so every job after this one skips. Keep the
       # (event_name != 'workflow_dispatch' || inputs.push_image) form:
       # `inputs.push_image != false` is false on a schedule (brussels #213).
       - name: Login to GHCR (podman)
-        if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
+        if: ${{ github.ref == 'refs/heads/bst' && inputs.arch != 'aarch64' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
         run: echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Stage the unsigned image
         id: stage
-        if: ${{ github.ref == 'refs/heads/bst' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
+        if: ${{ github.ref == 'refs/heads/bst' && inputs.arch != 'aarch64' && (github.event_name != 'workflow_dispatch' || inputs.push_image) }}
         run: |
           set -euo pipefail
           ref="${IMAGE_REGISTRY}/${STAGING_NAME}:unsigned-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
