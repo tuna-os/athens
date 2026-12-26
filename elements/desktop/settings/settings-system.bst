@@ -15,11 +15,11 @@ build-depends:
 - deps/appstream-vapi.bst
 
 depends:
-- freedesktop-sdk.bst:components/fwupd.bst
+- gnome-build-meta.bst:core-deps/fwupd.bst
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
 - gnome-build-meta.bst:sdk/gtk.bst
 - freedesktop-sdk.bst:components/vala.bst
-- freedesktop-sdk.bst:components/udisks.bst
+- gnome-build-meta.bst:core-deps/udisks2.bst
 - freedesktop-sdk.bst:components/polkit-gobject.bst
 - gnome-build-meta.bst:core-deps/libgtop.bst
 - gnome-build-meta.bst:sdk/libadwaita.bst

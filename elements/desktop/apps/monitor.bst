@@ -17,7 +17,7 @@ build-depends:
 - gnome-build-meta.bst:sdk/libportal.bst
 - freedesktop-sdk.bst:components/json-glib.bst
 - freedesktop-sdk.bst:components/libxml2.bst
-- freedesktop-sdk.bst:components/udisks.bst
+- gnome-build-meta.bst:core-deps/udisks2.bst
 
 depends:
 - freedesktop-sdk.bst:public-stacks/runtime-minimal.bst

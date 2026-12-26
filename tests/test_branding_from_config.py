@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 import unittest
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED = ROOT / "files/branding/generated"
@@ -76,6 +78,28 @@ class BrandingFromConfigTests(unittest.TestCase):
         self.assertGreater(stack.index("- branding/athens.bst"), gnomeos)
         env = branding_env()
         self.assertTrue((GENERATED / "rootfs/usr/share" / env["TUNAOS_PROJECT_ID"] / "sibling-branding.env").is_file())
+
+    def test_branding_replaces_only_the_gnome_os_files_it_names(self) -> None:
+        # Overlaps are fatal. Each element whose files Athens replaces must be
+        # a runtime dependency, so that it is staged first, and each replaced
+        # file must be named in the whitelist (run 51914117536).
+        gbm = "gnome-build-meta.bst:"
+        for name, parents, replaced in (
+            ("branding/athens.bst",
+             ["gnomeos-deps/plymouth-gnome-theme.bst", "core-deps/plymouth.bst",
+              "oci/integration/os-release.bst"],
+             ["%{datadir}/plymouth/plymouthd.defaults", "%{sysconfdir}/issue"]),
+            ("os-release.bst", ["oci/integration/os-release.bst"],
+             ["%{sysconfdir}/os-release", "%{indep-libdir}/os-release"]),
+            ("desktop/settings/settings-defaults.bst", ["gnomeos-deps/flathub-config.bst"],
+             ["/usr/share/cups/data/default-testpage.pdf",
+              "%{datadir}/flatpak/remotes.d/flathub.flatpakrepo"]),
+        ):
+            with self.subTest(element=name):
+                element = yaml.safe_load((ROOT / "elements" / name).read_text(encoding="utf-8"))
+                for parent in parents:
+                    self.assertIn(gbm + parent, element.get("depends", []))
+                self.assertEqual(element["public"]["bst"].get("overlap-whitelist"), replaced)
 
 
 if __name__ == "__main__":

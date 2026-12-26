@@ -16,8 +16,11 @@ depends:
 - freedesktop-sdk.bst:components/systemd.bst
 - freedesktop-sdk.bst:components/dbus.bst
 - freedesktop-sdk.bst:components/polkit-gobject.bst
+# Its Flathub remote is replaced by the one of elementary's default settings.
+- gnome-build-meta.bst:gnomeos-deps/flathub-config.bst
 
 public:
   bst:
     overlap-whitelist:
       - /usr/share/cups/data/default-testpage.pdf
+      - '%{datadir}/flatpak/remotes.d/flathub.flatpakrepo'

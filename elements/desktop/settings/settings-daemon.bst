@@ -15,7 +15,7 @@ build-depends:
 
 depends:
 - freedesktop-sdk.bst:components/gsettings-desktop-schemas.bst
-- freedesktop-sdk.bst:components/fwupd.bst
+- gnome-build-meta.bst:core-deps/fwupd.bst
 - freedesktop-sdk.bst:components/systemd.bst
 - deps/libgexiv14.bst
 - deps/packagekit-glib2.bst

@@ -25,6 +25,11 @@ build-depends:
 
 depends:
 - gnome-build-meta.bst:freedesktop-sdk.bst:public-stacks/runtime-minimal.bst
+# The GNOME OS elements whose files the branding replaces. As runtime
+# dependencies they are staged first; the files are in overlap-whitelist.
+- gnome-build-meta.bst:gnomeos-deps/plymouth-gnome-theme.bst
+- gnome-build-meta.bst:core-deps/plymouth.bst
+- gnome-build-meta.bst:oci/integration/os-release.bst
 
 config:
   install-commands:
@@ -46,6 +51,9 @@ variables:
 
 public:
   bst:
+    overlap-whitelist:
+    - '%{datadir}/plymouth/plymouthd.defaults'
+    - '%{sysconfdir}/issue'
     split-rules:
       runtime:
         (>):
