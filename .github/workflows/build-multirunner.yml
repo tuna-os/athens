@@ -401,8 +401,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SIGNED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::not a digest: ${SIGNED_DIGEST}"; exit 1; }
-          echo "$GITHUB_TOKEN" | sudo podman login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
-          sudo podman pull "${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}"
+          echo "$GITHUB_TOKEN" | sudo podman login --authfile "${RUNNER_TEMP}/podman-auth.json" ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          sudo podman pull --authfile "${RUNNER_TEMP}/podman-auth.json" "${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}"
           sudo podman tag "${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}" "localhost/${IMAGE_NAME}:latest"
 
       - name: Verify the Secure Boot layer
@@ -426,10 +426,10 @@ jobs:
           SIGNED_DIGEST: ${{ needs.secure_boot_sign.outputs.digest }}
         run: |
           set -euo pipefail
-          echo "$GITHUB_TOKEN" | skopeo login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          echo "$GITHUB_TOKEN" | skopeo login --authfile "${RUNNER_TEMP}/skopeo-auth.json" ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           copied=false
           for i in 1 2 3; do
-            if skopeo copy --all --preserve-digests \
+            if skopeo copy --authfile "${RUNNER_TEMP}/skopeo-auth.json" --all --preserve-digests \
                  "docker://${IMAGE_REGISTRY}/${STAGING_NAME}@${SIGNED_DIGEST}" \
                  "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}:candidate"; then
               copied=true
