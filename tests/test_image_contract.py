@@ -60,6 +60,12 @@ class AthensImageContractTests(unittest.TestCase):
             for repo in re.findall(r"^\s+repo: (\S+)$", path.read_text(encoding="utf-8"), re.MULTILINE):
                 self.assertFalse(repo.startswith(tuple(mirrored)), f"{path.name}: {repo}")
 
+    def test_display_settings_depends_on_pantheon_wayland(self) -> None:
+        # Its src/meson.build needs pantheon-wayland-1 (run 51883859150).
+        element = (ROOT / "elements/desktop/settings/settings-display.bst").read_text(encoding="utf-8")
+        depends = element.split("\ndepends:\n", 1)[1]
+        self.assertIn("- deps/pantheon-wayland.bst\n", depends)
+
     def test_bootc_oci_target_uses_athens_layer_and_gnomeos_parent(self) -> None:
         target = (ROOT / "elements/oci/athens.bst").read_text(encoding="utf-8")
         layer = (ROOT / "elements/oci/layers/athens.bst").read_text(encoding="utf-8")
