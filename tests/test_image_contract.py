@@ -66,6 +66,14 @@ class AthensImageContractTests(unittest.TestCase):
         depends = element.split("\ndepends:\n", 1)[1]
         self.assertIn("- deps/pantheon-wayland.bst\n", depends)
 
+    def test_dock_declares_what_its_meson_build_needs(self) -> None:
+        # Its meson.build needs gnome-desktop-4, wayland-client and
+        # wayland-scanner (run 51907885920).
+        element = (ROOT / "elements/desktop/dock.bst").read_text(encoding="utf-8")
+        depends = element.split("\ndepends:\n", 1)[1]
+        self.assertIn("- gnome-build-meta.bst:core/gnome-desktop.bst\n", depends)
+        self.assertIn("- freedesktop-sdk.bst:components/wayland.bst\n", depends)
+
     def test_bootc_oci_target_uses_athens_layer_and_gnomeos_parent(self) -> None:
         target = (ROOT / "elements/oci/athens.bst").read_text(encoding="utf-8")
         layer = (ROOT / "elements/oci/layers/athens.bst").read_text(encoding="utf-8")
