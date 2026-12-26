@@ -17,6 +17,7 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/ownership_metadata.py"
@@ -266,6 +267,235 @@ class SidecarTests(OwnershipTestCase):
                 tool._load_basis(self.write_json({**basis, **changes}))
 
 
+class RefusalTests(OwnershipTestCase):
+    """The fail-closed branches, one bad input each."""
+
+    def test_relative_refuses_bad_paths(self) -> None:
+        for path in ("xa", "/a\tb", "/a\nb"):
+            with self.subTest(path=path), self.refuses("invalid ownership path"):
+                tool._relative(path)
+
+    def test_safe_digest_refuses_a_swapped_file(self) -> None:
+        (self.dir / "a").write_text("a")
+        (self.dir / "b").write_text("b")
+        with self.refuses("file changed while hashing"):
+            tool._safe_digest(self.dir / "a", os.lstat(self.dir / "b"))
+
+    def test_root_must_be_a_real_directory(self) -> None:
+        (self.dir / "file").write_text("")
+        (self.dir / "link").symlink_to(self.dir)
+        for walk in (tool.snapshot, tool._structure):
+            for name in ("file", "link"):
+                with self.subTest(walk=walk.__name__, root=name), self.refuses("not a real directory"):
+                    walk(self.dir / name)
+
+    def test_verify_basis_compares_the_whole_tree(self) -> None:
+        (self.dir / "root/d").mkdir(parents=True)
+        (self.dir / "root/d/a").write_text("")
+        basis = {"schema": tool.SCHEMA, "layer_artifact": "layer",
+                 "structure": {"d": "directory", "d/a": "file"}, "entries": [owner("/d/a")]}
+        tool.verify_basis(self.dir / "root", self.write_json(basis))
+        (self.dir / "root/d/b").write_text("")
+        with self.refuses(r"\(1 paths; first: \['d/b'\]\)"):
+            tool.verify_basis(self.dir / "root", self.write_json(basis))
+
+    def test_owners_must_be_clean_strings(self) -> None:
+        for field in ("component", "producer", "interval"):
+            for value in ("", 1, "x\ty", "x\ny"):
+                entry = {**owner("/a"), field: value}
+                basis = {"schema": tool.SCHEMA, "layer_artifact": "layer",
+                         "structure": {"a": "file"}, "entries": [entry]}
+                with self.subTest(field=field, value=value):
+                    with self.refuses("invalid basis owner: /a"):
+                        tool._load_basis(self.write_json(basis))
+                    with self.refuses("invalid base owner: /a"):
+                        tool._owner(entry, "base")
+        with self.refuses("base contains non-object entry"):
+            tool._owner("/a", "base")
+
+    def test_layout_and_manifest_shape(self) -> None:
+        layout = self.dir / "layout"
+        digest = write_layout(layout, layer((member("a"), b"")))
+        index = layout / "index.json"
+        good = {"digest": digest}
+        for manifests, message in (([good, good], "exactly one image manifest"),
+                                   (["x"], "exactly one image manifest"),
+                                   ([{"digest": "sha256:short"}], "invalid image manifest digest")):
+            index.write_text(json.dumps({"manifests": manifests}))
+            with self.subTest(manifests=manifests), self.refuses(message):
+                tool.oci_snapshot(layout)
+        for layers, message in (([], "has no layers"), ({"a": 1}, "has no layers"),
+                                ([{"digest": "sha256:short", "mediaType": LAYER_TYPE}], "invalid layer digest")):
+            data = json.dumps({"layers": layers}).encode()
+            name = hashlib.sha256(data).hexdigest()
+            (layout / "blobs/sha256" / name).write_bytes(data)
+            index.write_text(json.dumps({"manifests": [{"digest": "sha256:" + name}]}))
+            with self.subTest(layers=layers), self.refuses(message):
+                tool.oci_snapshot(layout)
+
+    def test_refuses_bad_whiteouts(self) -> None:
+        cases = {"directory": (member(".wh.a", tarfile.DIRTYPE), b""),
+                 "with content": (member(".wh.a"), b"x"),
+                 "no name": (member(".wh."), b"")}
+        for name, entry in cases.items():
+            write_layout(self.dir / name, layer(entry))
+            with self.subTest(name), self.refuses("invalid OCI whiteout"):
+                tool.oci_snapshot(self.dir / name)
+
+    def test_write_json_refuses_a_non_regular_output(self) -> None:
+        (self.dir / "target").write_text("")
+        (self.dir / "link").symlink_to(self.dir / "target")
+        with self.refuses("refusing to overwrite non-regular"):
+            tool._write_json(self.dir / "link", {})
+
+    def test_os_release_change_needs_two_regular_files(self) -> None:
+        for expected, actual in (("symlink", "symlink"), ("file", "symlink")):
+            with self.subTest(expected=expected, actual=actual):
+                self.assertFalse(tool._os_release_change({"type": expected}, {"type": actual}))
+
+
+class LayeringTests(OwnershipTestCase):
+    def tree(self, *layers: list[tarfile.TarInfo]) -> dict[str, dict[str, Any]]:
+        layout = Path(tempfile.mkdtemp(dir=self.dir)) / "layout"
+        write_layout(layout, *(layer(*((info, b"") for info in members)) for members in layers))
+        return tool.oci_snapshot(layout)[0]
+
+    def test_replacing_and_whiteouting_directories(self) -> None:
+        lower = [member("d", tarfile.DIRTYPE), member("d/x")]
+        self.assertIn("d/x", self.tree(lower, [member("d", tarfile.DIRTYPE)]))
+        self.assertEqual(list(self.tree(lower, [member("d")])), ["d"])
+        self.assertEqual(list(self.tree(lower, [member(".wh.d")])), [])
+        self.assertEqual(list(self.tree(lower, [member(".wh.absent")])), ["d", "d/x"])
+
+    def test_checksum_header_is_used_only_when_well_formed(self) -> None:
+        good = "f" * 64
+        for header, expected in ((good, good), ("junk", hashlib.sha256(b"").hexdigest())):
+            tree = self.tree([member("a", **{"freedesktopsdk.checksum.sha256": header})])
+            self.assertEqual(tree["a"]["sha256"], expected)
+
+
+class OverlayTests(OwnershipTestCase):
+    """A base image with a sidecar, plus one additive layer under /usr/boot."""
+
+    BASE = (("usr", tarfile.DIRTYPE), ("usr/app", tarfile.REGTYPE), ("usr/lib", tarfile.DIRTYPE),
+            ("usr/lib/os-release", tarfile.REGTYPE))
+    OVERLAY = (("./", tarfile.DIRTYPE), ("usr", tarfile.DIRTYPE), ("usr/boot", tarfile.DIRTYPE),
+               ("usr/boot/uki", tarfile.REGTYPE))
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.base_data = layer(*((member(name, kind), b"") for name, kind in self.BASE))
+        write_layout(self.dir / "base", self.base_data)
+        root = self.dir / "root"
+        (root / "usr/lib").mkdir(parents=True)
+        (root / "usr/lib/os-release").write_text("")
+        self.sidecar = self.dir / "base.json"
+        tool.finalize_oci(self.dir / "base", root, self.basis(self.BASE[:3]), "amd64", "default", self.sidecar)
+
+    def basis(self, members: tuple[tuple[str, bytes], ...]) -> Path:
+        structure = {name: "directory" if kind == tarfile.DIRTYPE else "file"
+                     for name, kind in members if name != "./"}
+        path = Path(tempfile.mkdtemp(dir=self.dir)) / "basis.json"
+        path.write_text(json.dumps({
+            "schema": tool.SCHEMA, "layer_artifact": "layer", "structure": structure,
+            "entries": [owner("/" + name, "boot") for name, kind in structure.items() if kind == "file"]}))
+        return path
+
+    def overlay(self, members: Any = OVERLAY, prefixes: Any = ("/usr/boot",), basis: Any = None,
+                require: Any = (), headers: Any = None, extra: tuple[bytes, ...] = ()) -> dict[str, Any]:
+        layout = Path(tempfile.mkdtemp(dir=self.dir)) / "image"
+        data = layer(*((member(name, kind, **(headers or {}).get(name, {})), b"") for name, kind in members))
+        write_layout(layout, self.base_data, *extra, data)
+        output = layout.parent / "out.json"
+        tool.finalize_overlay(layout, self.dir / "base", self.sidecar, basis or self.basis(members),
+                              list(prefixes), "amd64", "default", output, list(require))
+        return json.loads(output.read_text())
+
+    def edit_sidecar(self, **changes: Any) -> None:
+        self.sidecar.write_text(json.dumps({**json.loads(self.sidecar.read_text()), **changes}))
+
+    def test_keeps_base_owners_and_adds_overlay_owners(self) -> None:
+        result = self.overlay(require=["/usr/app"])
+        self.assertEqual({entry["path"]: entry["component"] for entry in result["entries"]},
+                         {"/usr/app": "boot", "/usr/boot/uki": "boot", "/usr/lib/os-release": "dakota.integration"})
+        self.assertEqual(result["os_release_lines"], [])
+        self.assertEqual(result["overlay"]["allow_prefixes"], ["/usr/boot"])
+
+    def test_sidecar_without_os_release_lines(self) -> None:
+        data = json.loads(self.sidecar.read_text())
+        del data["os_release_lines"]
+        self.sidecar.write_text(json.dumps(data))
+        self.assertNotIn("os_release_lines", self.overlay())
+
+    def test_overlay_path_may_equal_a_prefix_but_not_sit_beside_it(self) -> None:
+        self.overlay(prefixes=["/usr/boot/uki"])
+        for name in ("usr/boot/ukify", "usr/other"):
+            members = (*self.OVERLAY, (name, tarfile.REGTYPE))
+            with self.subTest(name), self.refuses(f"outside the allowed prefixes: /{name}$"):
+                self.overlay(members, prefixes=["/usr/boot/uki"])
+        with self.refuses("outside the allowed prefixes: /usr/boot/other$"):
+            self.overlay((*self.OVERLAY, ("usr/boot/other", tarfile.DIRTYPE)), prefixes=["/usr/boot/uki"])
+
+    def test_refusals(self) -> None:
+        os_release = (*self.OVERLAY, ("usr/lib", tarfile.DIRTYPE), ("usr/lib/os-release", tarfile.REGTYPE))
+        cases = {
+            "at least one allowed prefix": {"prefixes": []},
+            r"lacks paths the overlay needs: \['/usr/nope'\]": {"require": ["/usr/app", "/usr/nope"]},
+            r"\(1 paths; first: \['usr/boot/uki'\]\)": {"basis": self.basis(self.OVERLAY[:-1])},
+            "exact base layers plus one": {"extra": (layer((member("x"), b""),),)},
+            "ancestor directory metadata: /usr$": {"headers": {"usr": {"SCHILY.xattr.user.a": "b"}}},
+            "must not replace os-release": {"members": os_release, "prefixes": ["/usr/boot", "/usr/lib"]},
+        }
+        for message, arguments in cases.items():
+            with self.subTest(message), self.refuses(message):
+                self.overlay(**arguments)
+
+    def test_overlay_may_not_hide_base_content(self) -> None:
+        with self.refuses(r"changes base paths it does not contain \(3"):
+            self.overlay((("usr", tarfile.REGTYPE),), prefixes=["/usr"])
+
+    def test_base_sidecar_must_match(self) -> None:
+        entries = json.loads(self.sidecar.read_text())["entries"]
+        for changes, message in (({"entries": entries + entries[:1]}, "duplicate base sidecar entry"),
+                                 ({"oci_manifest_digest": "sha256:" + "0" * 64}, "not bound to the staged base"),
+                                 ({"binding": "final-image"}, "not bound to an OCI layout")):
+            self.edit_sidecar(**changes)
+            with self.subTest(message), self.refuses(message):
+                self.overlay()
+
+
+class CommandTests(OwnershipTestCase):
+    def test_compare_counts_the_differences(self) -> None:
+        (self.dir / "old").write_text("# head\n\n/a\tx\tm\n/b\tx\tm\n/c\tx\tm\n")
+        (self.dir / "new").write_text("/a\tx\tm\n/b\ty\tm\n")
+        tool.compare(self.dir / "old", self.dir / "new", self.dir / "out")
+        self.assertEqual(json.loads((self.dir / "out").read_text()), {
+            "legacy_effective_paths": 3, "generated_paths": 2, "legacy_only_paths": 1,
+            "generated_only_paths": 0, "owner_or_interval_changes": 1, "changed_paths": ["b"]})
+        (self.dir / "new").write_text("/a\tx\n")
+        with self.refuses("malformed TSV row"):
+            tool.compare(self.dir / "old", self.dir / "new", self.dir / "out")
+
+    def test_main_runs_only_the_named_command(self) -> None:
+        commands = {
+            "verify-basis": ("verify_basis", "root basis"),
+            "finalize-oci": ("finalize_oci", "layout root basis arch variant output"),
+            "finalize-overlay": ("finalize_overlay", "layout base-layout base-sidecar overlay-basis "
+                                                     "allow-prefix arch variant output"),
+            "rebind-exported": ("rebind_exported", "root sidecar image-id output"),
+            "validate-exported": ("validate_exported", "root sidecar"),
+            "prepare-chunkify": ("prepare_chunkify_manifest", "sidecar image-id manifest output"),
+            "compare": ("compare", "legacy manifest output"),
+        }
+        names = [function for function, _ in commands.values()]
+        for command, (function, options) in commands.items():
+            argv = ["tool", command, *(part for option in options.split() for part in ("--" + option, "v"))]
+            with self.subTest(command), mock.patch.multiple(tool, **{name: mock.DEFAULT for name in names}) as mocks:
+                with mock.patch("sys.argv", argv):
+                    self.assertEqual(tool.main(), 0)
+                self.assertEqual([name for name, called in mocks.items() if called.called], [function])
+
+
 class ExportTests(OwnershipTestCase):
     """The image build's order: finalize-oci, rebind or validate, prepare-chunkify."""
 
@@ -326,6 +556,20 @@ class ExportTests(OwnershipTestCase):
         self.edit_release("ID=other\nVERSION_ID=2\n")
         with self.refuses("os-release export change is not an allowed"):
             self.rebind()
+
+    def test_rebind_accepts_only_the_empty_root_owned_sys(self) -> None:
+        # Podman creates /sys as root, which the test user cannot do.
+        sys_record = {"type": "directory", "mode": 0o755, "uid": 0, "gid": 0, "xattrs": {}}
+        actual = {**tool.snapshot(self.root), "sys": sys_record}
+        with mock.patch.object(tool, "snapshot", return_value=actual):
+            self.assertEqual(json.loads(self.rebind().read_text())["snapshot"]["sys"], sys_record)
+
+    def test_finalize_without_an_os_release(self) -> None:
+        write_layout(self.dir / "bare", layer((member("a"), b"")))
+        basis = self.write_json({"schema": tool.SCHEMA, "layer_artifact": "layer",
+                                 "structure": {"a": "file"}, "entries": [owner("/a")]})
+        tool.finalize_oci(self.dir / "bare", self.root, basis, "amd64", "default", self.sidecar)
+        self.assertNotIn("os_release_lines", json.loads(self.sidecar.read_text()))
 
     def test_rebind_refuses_a_filled_sys(self) -> None:
         (self.root / "sys").mkdir()

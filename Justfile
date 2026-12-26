@@ -149,6 +149,13 @@ fuzz examples="1500":
     "$venv/bin/pip" install --quiet --disable-pip-version-check hypothesis==6.177.3
     FUZZ_EXAMPLES="{{examples}}" timeout 600 "$venv/bin/python" tests/fuzz_ownership_metadata.py
 
+# Each mutant changes one operator of a scratch copy and runs
+# tests/test_ownership_metadata.py. EQUIVALENT in the runner lists the mutants
+# that no test can kill, with the reason. CI does not run it.
+# Mutation-test scripts/ownership_metadata.py.
+mutate:
+    timeout 600 python3 tests/mutate_ownership_metadata.py
+
 bst *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
