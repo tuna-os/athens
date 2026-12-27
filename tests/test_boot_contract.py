@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -7,6 +8,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / "files/boot-contract/athens-boot-contract"
+ELEMENT = ROOT / "elements/desktop/boot-contract.bst"
+UNIT = "athens-boot-contract.service"
 
 
 class BootContractTests(unittest.TestCase):
@@ -67,6 +70,32 @@ class BootContractTests(unittest.TestCase):
                     result.stdout.splitlines()[-1],
                     f"TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed={reason}",
                 )
+
+
+class BootContractEnabledTests(unittest.TestCase):
+    """The unit prints the verdict, so the image must enable it."""
+
+    def element(self) -> str:
+        return ELEMENT.read_text()
+
+    def test_the_element_enables_the_unit(self) -> None:
+        text = self.element()
+        symlink = re.search(
+            rf"ln -sf \.\./{re.escape(UNIT)}\s+\\?\s*\S*graphical\.target\.wants/{re.escape(UNIT)}", text
+        )
+        preset = re.search(rf"system-preset/(\d+)-[\w.-]*\.preset", text)
+        self.assertTrue(symlink or preset, f"{ELEMENT.name} does not enable {UNIT}")
+
+    def test_the_preset_enables_the_unit_before_any_disabling_preset(self) -> None:
+        text = self.element()
+        match = re.search(r"install -Dm644 (\S+\.preset)\s+\\?\s*\S*system-preset/(\d+)-[\w.-]*\.preset", text)
+        self.assertTrue(match, f"{ELEMENT.name} installs no preset")
+        source = ROOT / "files/boot-contract" / match.group(1)
+        lines = [l.split() for l in source.read_text().splitlines() if l.strip() and not l.startswith("#")]
+        self.assertEqual(lines[0], ["enable", UNIT])
+        # gnome-build-meta's 80-gnome.preset and freedesktop-sdk's 90-default.preset
+        # come after a preset below 80, and the first matching line wins.
+        self.assertLess(int(match.group(2)), 80)
 
 
 if __name__ == "__main__":

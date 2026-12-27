@@ -24,3 +24,10 @@ config:
   - install -Dm755 athens-boot-contract '%{install-root}%{libexecdir}/athens/boot-contract'
   - install -Dm644 athens-boot-contract.service '%{install-root}%{indep-libdir}/systemd/system/athens-boot-contract.service'
   - '%{install-extra}'
+  - |
+    # Enable the unit for graphical.target, and by preset for `systemctl preset-all`
+    install -d '%{install-root}%{indep-libdir}/systemd/system/graphical.target.wants'
+    ln -sf ../athens-boot-contract.service \
+      '%{install-root}%{indep-libdir}/systemd/system/graphical.target.wants/athens-boot-contract.service'
+    install -Dm644 athens-boot-contract.preset \
+      '%{install-root}%{indep-libdir}/systemd/system-preset/10-athens-boot-contract.preset'
