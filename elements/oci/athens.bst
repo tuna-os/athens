@@ -73,6 +73,17 @@ config:
         rm -rf /layer/usr/etc
       fi
 
+    # bootc resolves /root inside the target root to inject the root SSH key,
+    # and an absolute link to /var/* leaves that root ("a path led outside of
+    # the filesystem"). So both links are relative.
+    - |
+      test -L /layer/root || test ! -e /layer/root
+      test -L /layer/home || test ! -e /layer/home
+      ln -snfT var/roothome /layer/root
+      ln -snfT var/home /layer/home
+      test "$(readlink /layer/root)" = var/roothome
+      test "$(readlink /layer/home)" = var/home
+
     - |
       # The image's name, description and vendor come from tunaos.toml,
       # through the branding the layer carries (branding/athens.bst).

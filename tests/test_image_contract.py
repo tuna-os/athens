@@ -109,6 +109,18 @@ class AthensImageContractTests(unittest.TestCase):
         self.assertNotRegex(target, r"(?i)\b(?:root|mount\.usr)=dissect\b|verity")
         self.assertNotRegex(layer, r"(?i)\b(?:root|mount\.usr)=dissect\b|verity")
 
+    def test_root_and_home_links_stay_inside_the_image_root(self) -> None:
+        # bootc resolves /root inside the target root to inject the root SSH
+        # key. An absolute link leaves that root, and the install fails with
+        # "a path led outside of the filesystem" (run 52481679204).
+        target = (ROOT / "elements/oci/athens.bst").read_text(encoding="utf-8")
+        prepared = target.index("prepare-image.sh \\")
+        packaged = target.index("build-oci <<EOF")
+        for name, destination in (("root", "var/roothome"), ("home", "var/home")):
+            links = list(re.finditer(rf"^ +ln -snfT (\S+) /layer/{name}$", target, re.MULTILINE))
+            self.assertEqual([link[1] for link in links], [destination], name)
+            self.assertTrue(prepared < links[0].start() < packaged, name)
+
     def test_bootc_oci_build_and_export_are_separate_from_mkosi_disk_output(self) -> None:
         justfile = (ROOT / "Justfile").read_text(encoding="utf-8")
         root_config = read_mkosi_config(ROOT / "mkosi.conf")
