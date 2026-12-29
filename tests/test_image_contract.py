@@ -1,12 +1,66 @@
 from configparser import ConfigParser
 from pathlib import Path
 import re
+import os
 import shutil
 import subprocess
+import tempfile
+import textwrap
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+LINK_CHECK = ROOT / "scripts/check-image-links.sh"
+# The line of freedesktop-sdk's oci_builder/layer_builder.py that compares a
+# new symlink with itself, and so drops it, and the line that must replace it.
+FAULTY_LINE = "if tinfo.linkname == os.readlink(path):"
+FIXED_LINE = "if tinfo.linkname == lower_found.linkname:"
+
+
+def run_packaging_block(layer_builder: str) -> tuple[subprocess.CompletedProcess, str | None]:
+    """Run the element's build-oci command block against a stand-in oci_builder.
+
+    Returns the result and the layer_builder.py that build-oci imported, or
+    None when build-oci did not run.
+    """
+    element = (ROOT / "elements/oci/athens.bst").read_text(encoding="utf-8")
+    blocks = [part for part in element.split("\n    - |\n") if "build-oci <<EOF" in part]
+    assert len(blocks) == 1, "one command block runs build-oci"
+    script = textwrap.dedent(blocks[0].split("\n\n    # ", 1)[0])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        package = work / "site/oci_builder"
+        branding = work / "layer/usr/share/athens"
+        for directory in (package, branding, work / "bin", work / "out", work / "tmp"):
+            directory.mkdir(parents=True)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "layer_builder.py").write_text(layer_builder, encoding="utf-8")
+        (branding / "sibling-branding.env").write_text("SIBLING_NAME=Athens\n", encoding="utf-8")
+        stub = work / "bin/build-oci"
+        stub.write_text(
+            "#!/usr/bin/env python3\n"
+            "import importlib.util, pathlib, sys\n"
+            "sys.stdin.read()\n"
+            "origin = importlib.util.find_spec('oci_builder.layer_builder').origin\n"
+            f"pathlib.Path({str(work / 'seen')!r}).write_text(pathlib.Path(origin).read_text())\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+        script = script.replace("/layer/", f"{work}/layer/").replace("%{install-root}", f"{work}/out")
+        result = subprocess.run(
+            ["sh", "-e", "-c", script],
+            env={
+                **os.environ,
+                "PATH": f"{work / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                "PYTHONPATH": str(work / "site"),
+                "TMPDIR": str(work / "tmp"),
+            },
+            capture_output=True,
+            text=True,
+        )
+        seen = work / "seen"
+        return result, seen.read_text(encoding="utf-8") if seen.exists() else None
 
 
 def read_mkosi_config(path: Path) -> ConfigParser:
@@ -120,6 +174,45 @@ class AthensImageContractTests(unittest.TestCase):
             links = list(re.finditer(rf"^ +ln -snfT (\S+) /layer/{name}$", target, re.MULTILINE))
             self.assertEqual([link[1] for link in links], [destination], name)
             self.assertTrue(prepared < links[0].start() < packaged, name)
+
+    def test_build_oci_runs_a_corrected_copy_of_oci_builder(self) -> None:
+        # oci_builder leaves a changed symlink out of the new layer when its
+        # metadata matches the parent's, so the parent's absolute /root and
+        # /home links stayed in the image (run 52596303141).
+        result, seen = run_packaging_block(f"    {FAULTY_LINE}\n        continue\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(seen, f"    {FIXED_LINE}\n        continue\n")
+
+    def test_build_stops_when_the_faulty_oci_builder_line_is_not_there(self) -> None:
+        result, seen = run_packaging_block("    if something_else:\n        continue\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(seen)
+
+    def test_image_link_check_accepts_only_relative_root_and_home(self) -> None:
+        good = {"root": "var/roothome", "home": "var/home"}
+        cases = [
+            (good, True),
+            ({**good, "root": "/var/roothome"}, False),
+            ({**good, "home": "/var/home"}, False),
+            ({**good, "root": None}, False),
+            ({**good, "home": None}, False),
+        ]
+        for links, accepted in cases:
+            with self.subTest(links=links), tempfile.TemporaryDirectory() as root:
+                for name, destination in links.items():
+                    if destination is None:
+                        (Path(root) / name).mkdir()
+                    else:
+                        (Path(root) / name).symlink_to(destination)
+                result = subprocess.run(
+                    ["sh", str(LINK_CHECK), root], capture_output=True, text=True
+                )
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+
+    def test_lint_runs_the_image_link_check_on_the_exported_image(self) -> None:
+        justfile = (ROOT / "Justfile").read_text(encoding="utf-8")
+        recipe = re.search(r"^lint image_ref=.*\n((?: {4}.*\n)+)", justfile, re.MULTILINE)[1]
+        self.assertIn('"{{image_ref}}" sh -s -- / < scripts/check-image-links.sh', recipe)
 
     def test_bootc_oci_build_and_export_are_separate_from_mkosi_disk_output(self) -> None:
         justfile = (ROOT / "Justfile").read_text(encoding="utf-8")

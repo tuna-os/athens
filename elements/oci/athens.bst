@@ -89,6 +89,19 @@ config:
       # through the branding the layer carries (branding/athens.bst).
       for env in /layer/usr/share/*/sibling-branding.env; do . "$env"; done
       test -n "${SIBLING_NAME:-}"
+      # oci_builder compares a new symlink with itself, not with the parent's,
+      # so it drops a changed link whose metadata matches (/root and /home).
+      # Run a corrected copy. Patching the junction would leave Dakota's cache
+      # keys. The greps stop the build when upstream changes the line.
+      installed="$(python3 -c 'import oci_builder, os; print(os.path.dirname(oci_builder.__file__))')"
+      fixed="$(mktemp -d)"
+      cp -r "$installed" "$fixed/oci_builder"
+      rm -rf "$fixed/oci_builder/__pycache__"
+      builder="$fixed/oci_builder/layer_builder.py"
+      grep -qF 'if tinfo.linkname == os.readlink(path):' "$builder"
+      sed -i 's/if tinfo\.linkname == os\.readlink(path):/if tinfo.linkname == lower_found.linkname:/' "$builder"
+      grep -qF 'if tinfo.linkname == lower_found.linkname:' "$builder"
+      export PYTHONPATH="$fixed${PYTHONPATH:+:$PYTHONPATH}"
       cd "%{install-root}"
       build-oci <<EOF
       mode: oci
