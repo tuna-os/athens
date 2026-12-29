@@ -127,7 +127,8 @@ chunkify image_ref=("localhost/" + image_name + ":latest"):
 
 # Check an exported image: bootc's lint, then scripts/check-image-access.sh,
 # which fails on an empty password, a stored root password, a NOPASSWD sudo
-# rule or an autologin. It does not publish anything.
+# rule or an autologin, then scripts/check-image-links.sh, which fails when
+# /root or /home is not a relative link into /var. It does not publish anything.
 lint image_ref=("localhost/" + image_name + ":latest"):
     #!/usr/bin/env bash
     set -euo pipefail
@@ -137,6 +138,7 @@ lint image_ref=("localhost/" + image_name + ":latest"):
     fi
     $SUDO_CMD podman run --rm --privileged --pull=never "{{image_ref}}" bootc container lint
     $SUDO_CMD podman run --rm -i --pull=never "{{image_ref}}" sh -s -- / < scripts/check-image-access.sh
+    $SUDO_CMD podman run --rm -i --pull=never "{{image_ref}}" sh -s -- / < scripts/check-image-links.sh
 
 # The virtual environment is for hypothesis, which the contract tests do not
 # need. `examples` is the bound for each of the ten targets.
