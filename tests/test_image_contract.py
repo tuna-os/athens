@@ -8,6 +8,8 @@ import tempfile
 import textwrap
 import unittest
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LINK_CHECK = ROOT / "scripts/check-image-links.sh"
@@ -162,6 +164,21 @@ class AthensImageContractTests(unittest.TestCase):
         self.assertIn("gnome-build-meta.bst:oci/gnomeos/stack.bst", stack)
         self.assertNotRegex(target, r"(?i)\b(?:root|mount\.usr)=dissect\b|verity")
         self.assertNotRegex(layer, r"(?i)\b(?:root|mount\.usr)=dissect\b|verity")
+
+    def test_gala_shell_client_list_stays_where_gala_reads_it(self) -> None:
+        # Gala starts the greeter, panel and dock from this file in the XDG
+        # config directories. Nothing in the OCI image copies /usr/share/factory
+        # to /etc, so moved there, no greeter starts (run 52653292593).
+        element = yaml.safe_load((ROOT / "elements/desktop/gala.bst").read_text(encoding="utf-8"))
+        commands = element.get("config", {}).get("install-commands", {}).get("(>)", [])
+        with tempfile.TemporaryDirectory() as root:
+            shell = Path(root) / "etc/xdg/io.elementary.desktop.wm.shell"
+            shell.parent.mkdir(parents=True)
+            shell.write_text("[Greeter]\n", encoding="utf-8")
+            for command in commands:
+                script = command.replace("%{install-root}", root)
+                subprocess.run(["sh", "-e", "-c", script], check=True)
+            self.assertTrue(shell.is_file(), "not in /etc/xdg after install")
 
     def test_root_and_home_links_stay_inside_the_image_root(self) -> None:
         # bootc resolves /root inside the target root to inject the root SSH
