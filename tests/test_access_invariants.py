@@ -138,6 +138,8 @@ class ImageAccessCheckTests(unittest.TestCase):
                 "etc/systemd/system/serial-getty@.service": "[Service]\nExecStart=-/sbin/agetty -La --noclear \\\n  --keep-baud %I\n",
                 "etc/gdm/custom.conf": "[daemon]\nAutomaticLoginEnable=False\nTimedLoginEnable=False\n",
                 "usr/lib/systemd/system/getty@.service": "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset --noclear - ${TERM}\n",
+                "usr/lib/systemd/system/autovt@.service": "[Service]\nExecStart=-/sbin/agetty --noclear - ${TERM}\n",
+                "usr/lib/systemd/system/kmsconvt@.service": "[Service]\nExecStart=/usr/bin/kmscon --vt=%I --login -- /sbin/agetty --noclear -- -\n",
                 "usr/lib/credstore/firstboot.locale": "C.UTF-8\n",
             }
         )
@@ -237,6 +239,16 @@ class ImageAccessCheckTests(unittest.TestCase):
                 "--a=root",
                 "\\\n  -a root",
                 "--noclear \\\n# comment\n  -a root",
+            )
+        ]
+        # logind starts a console through autovt@, and kmscon runs its own unit.
+        cases += [
+            (name, ("[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root %I\n", "console autologin"))
+            for name in (
+                "etc/systemd/system/autovt@.service.d/autologin.conf",
+                "etc/systemd/system/autovt@.service",
+                "usr/lib/systemd/system/kmsconvt@.service.d/autologin.conf",
+                "usr/lib/systemd/system/kmsconvt@.service",
             )
         ]
         for name, (content, message) in cases:
