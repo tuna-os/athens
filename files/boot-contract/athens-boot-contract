@@ -7,6 +7,10 @@
 # display manager, it did not restart while this script watched it, and the
 # greeter program runs. Every failed check is printed, then one verdict line.
 #
+# The gate reads the serial log, but /dev/console is the last console= argument
+# (tty0). Plymouth copies it to the serial port only until it quits, so every
+# line is also written to the serial consoles here.
+#
 # ATHENS_CONTRACT_ROOT reads a fixture tree; commands come from PATH.
 set -uo pipefail
 
@@ -16,9 +20,31 @@ SETTLE="${ATHENS_CONTRACT_SETTLE:-20}"
 GREETER=io.elementary.greeter
 failed=()
 
+serial=()
+read -ra args 2>/dev/null <"$R/proc/cmdline" || true
+for arg in "${args[@]}"; do
+	case "$arg" in
+	console=ttyS* | console=ttyAMA* | console=hvc*)
+		dev="${arg#console=}"
+		serial+=("$R/dev/${dev%%,*}")
+		;;
+	esac
+done
+
+# Copy stdin to stdout (the journal) and to each serial console.
+report() {
+	local line port
+	while IFS= read -r line || [[ -n "$line" ]]; do
+		printf '%s\n' "$line"
+		for port in "${serial[@]}"; do
+			[[ -w "$port" ]] && printf '%s\n' "$line" >>"$port"
+		done
+	done
+}
+
 fail() {
 	failed+=("$1")
-	echo "  FAIL: [$1] $2"
+	report <<<"  FAIL: [$1] $2"
 }
 
 greeter_runs() {
@@ -41,8 +67,8 @@ until greeter_runs || ((SECONDS >= deadline)); do sleep 1; done
 
 if ! greeter_runs; then
 	fail greeter "${GREETER} did not start within ${WAIT}s"
-	journalctl -b -u lightdm.service --no-pager -n 40 2>/dev/null || true
-	tail -n 40 "$R"/var/log/lightdm/*.log 2>/dev/null || true
+	journalctl -b -u lightdm.service --no-pager -n 40 2>/dev/null | report
+	tail -n 40 "$R"/var/log/lightdm/*.log 2>/dev/null | report
 else
 	# A greeter that crashes and comes back is not a working desktop.
 	before="$(systemctl show -P NRestarts lightdm.service 2>/dev/null)"
@@ -54,9 +80,14 @@ else
 	greeter_runs || fail greeter "${GREETER} stopped within ${SETTLE}s"
 fi
 
+# The branding check finished before this unit, but its console output was lost
+# the same way. Repeat its verdict for the gate.
+journalctl -b -u tunaos-sibling-branding.service -o cat --no-pager 2>/dev/null |
+	grep -E 'TUNAOS_BRANDING_|FAIL:' | tail -n 20 | report
+
 if ((${#failed[@]})); then
 	reasons="$(IFS=,; echo "${failed[*]}")"
-	echo "TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed=${reasons}"
+	report <<<"TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed=${reasons}"
 	exit 1
 fi
-echo "TUNAOS_DESKTOP_CONTRACT_OK desktop=pantheon experience=athens/greeter"
+report <<<"TUNAOS_DESKTOP_CONTRACT_OK desktop=pantheon experience=athens/greeter"

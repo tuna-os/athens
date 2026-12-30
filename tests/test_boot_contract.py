@@ -16,8 +16,10 @@ class BootContractTests(unittest.TestCase):
     """The verdict that the boot gate reads must follow the state of the system."""
 
     def run_contract(
-        self, *, dm: str = "lightdm.service", greeter: bool = True, restarts: str = "0 0", session: bool = True
+        self, *, dm: str = "lightdm.service", greeter: bool = True, restarts: str = "0 0", session: bool = True,
+        cmdline: str = "console=ttyS0,115200n8 console=tty0 tunaos.e2e", branding: str = "",
     ) -> subprocess.CompletedProcess:
+        """Run the contract; `result.serial` is what reached the serial port."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "root"
             (root / "proc/42").mkdir(parents=True)
@@ -41,6 +43,18 @@ class BootContractTests(unittest.TestCase):
                 "esac\n"
             )
             systemctl.chmod(0o755)
+            (root / "proc/cmdline").write_text(cmdline + "\n")
+            (root / "dev").mkdir()
+            serial = root / "dev/ttyS0"
+            serial.touch()
+            log = Path(tmp) / "branding.log"
+            log.write_text(branding)
+            journalctl = bin_dir / "journalctl"
+            journalctl.write_text(
+                "#!/usr/bin/env bash\n"
+                f'case "$*" in *"-u tunaos-sibling-branding.service"*) cat {log} ;; *) echo "lightdm journal" ;; esac\n'
+            )
+            journalctl.chmod(0o755)
             env = dict(
                 os.environ,
                 PATH=f"{bin_dir}:{os.environ['PATH']}",
@@ -48,7 +62,9 @@ class BootContractTests(unittest.TestCase):
                 ATHENS_CONTRACT_WAIT="0",
                 ATHENS_CONTRACT_SETTLE="0",
             )
-            return subprocess.run(["bash", str(CONTRACT)], env=env, capture_output=True, text=True)
+            result = subprocess.run(["bash", str(CONTRACT)], env=env, capture_output=True, text=True)
+            result.serial = serial.read_text()
+            return result
 
     def test_a_running_greeter_passes(self) -> None:
         result = self.run_contract()
@@ -70,6 +86,37 @@ class BootContractTests(unittest.TestCase):
                     result.stdout.splitlines()[-1],
                     f"TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed={reason}",
                 )
+
+
+class SerialConsoleTests(unittest.TestCase):
+    """The gate reads serial.log, but /dev/console is tty0 once Plymouth quits."""
+
+    run_contract = BootContractTests.run_contract
+
+    def test_the_verdict_reaches_the_serial_console(self) -> None:
+        result = self.run_contract()
+        self.assertEqual(result.serial.splitlines(), result.stdout.splitlines())
+        self.assertTrue(result.serial.splitlines()[-1].startswith("TUNAOS_DESKTOP_CONTRACT_OK "))
+
+    def test_a_failure_and_its_journal_reach_the_serial_console(self) -> None:
+        lines = self.run_contract(greeter=False).serial.splitlines()
+        self.assertTrue(any("FAIL: [greeter]" in line for line in lines), lines)
+        self.assertIn("lightdm journal", lines)
+        self.assertEqual(lines[-1], "TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed=greeter")
+
+    def test_the_branding_verdict_is_repeated_before_the_desktop_verdict(self) -> None:
+        for verdict in ("OK variant=athens", "FAIL variant=athens failed=logo"):
+            with self.subTest(verdict=verdict):
+                log = f"  ok: [logo] x\nTUNAOS_BRANDING_{verdict}\n"
+                lines = self.run_contract(branding=log).serial.splitlines()
+                self.assertIn(f"TUNAOS_BRANDING_{verdict}", lines[:-1])
+
+    def test_only_serial_consoles_of_the_command_line_are_written(self) -> None:
+        self.assertEqual(self.run_contract(cmdline="console=tty0 tunaos.e2e").serial, "")
+
+    def test_the_unit_waits_for_the_branding_verdict(self) -> None:
+        unit = (ROOT / "files/boot-contract" / UNIT).read_text()
+        self.assertRegex(unit, r"(?m)^After=.*\btunaos-sibling-branding\.service\b")
 
 
 class BootContractEnabledTests(unittest.TestCase):
