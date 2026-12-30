@@ -231,6 +231,13 @@ class AthensImageContractTests(unittest.TestCase):
         recipe = re.search(r"^lint image_ref=.*\n((?: {4}.*\n)+)", justfile, re.MULTILINE)[1]
         self.assertIn('"{{image_ref}}" sh -s -- / < scripts/check-image-links.sh', recipe)
 
+    def test_oci_lint_recipe_runs_the_image_link_check_on_the_image(self) -> None:
+        justfile = (ROOT / "Justfile").read_text(encoding="utf-8")
+        recipe = re.search(r"^lint-oci:\n((?: {4}.*\n)+)", justfile, re.MULTILINE)[1]
+        self.assertIn(
+            "ghcr.io/tuna-os/athens:latest sh -s -- / < scripts/check-image-links.sh", recipe
+        )
+
     def test_bootc_oci_build_and_export_are_separate_from_mkosi_disk_output(self) -> None:
         justfile = (ROOT / "Justfile").read_text(encoding="utf-8")
         root_config = read_mkosi_config(ROOT / "mkosi.conf")
