@@ -2,7 +2,7 @@
 Description=Athens desktop contract for the boot gate
 # Only the boot gate passes this argument; a user's boot does not run it.
 ConditionKernelCommandLine=tunaos.e2e
-After=display-manager.service
+After=display-manager.service tunaos-sibling-branding.service
 
 [Service]
 # Not oneshot: graphical.target must not wait for this script.
