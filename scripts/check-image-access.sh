@@ -95,9 +95,12 @@ for file in "$root"/usr/share/lightdm/lightdm.conf.d/*; do
 done
 
 # A getty unit can be replaced whole as well as extended by a drop-in, and
-# agetty spells the option in several ways (see agetty_autologin).
+# agetty spells the option in several ways (see agetty_autologin). logind starts
+# consoles through autovt@, and kmscon's kmsconvt@ runs agetty too.
 for dir in "$root/usr/lib/systemd/system" "$root/etc/systemd/system"; do
-    for file in "$dir"/*getty*.d/* "$dir"/*getty*.service; do
+    for file in "$dir"/*getty*.d/* "$dir"/*getty*.service \
+        "$dir"/*autovt*.d/* "$dir"/*autovt*.service \
+        "$dir"/*kmscon*.d/* "$dir"/*kmscon*.service; do
         if has_command "$file" "$agetty_autologin"; then
             fail "${file#"$root"}: console autologin"
         fi
