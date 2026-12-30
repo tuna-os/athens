@@ -105,7 +105,8 @@ imports that local OCI layout into Podman without a registry operation;
 `scripts/check-image-access.sh`, which fails if the image has an account with an
 empty password, a password stored for any account, sudo with its password turned
 off (`NOPASSWD` or `!authenticate`) or an autologin. It expects every account
-the image ships to be locked.
+the image ships to be locked. It then runs `scripts/check-image-links.sh`, which
+fails if `/root` or `/home` is not a relative link into `/var`.
 The target layers only Athens's Pantheon/codecs content over the GNOME OS OCI
 base runtime and sets the `containers.bootc` image label. It does not produce a
 disk image or push to a registry.
