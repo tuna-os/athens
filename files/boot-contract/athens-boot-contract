@@ -31,13 +31,15 @@ for arg in "${args[@]}"; do
 	esac
 done
 
-# Copy stdin to stdout (the journal) and to each serial console.
+# Copy stdin to stdout (the journal) and to each serial console. A getty may
+# have left an unterminated "login: " prompt there and the gate matches verdicts
+# at the start of a line, so each serial line begins with a newline.
 report() {
 	local line port
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		printf '%s\n' "$line"
 		for port in "${serial[@]}"; do
-			[[ -w "$port" ]] && printf '%s\n' "$line" >>"$port"
+			[[ -w "$port" ]] && printf '\n%s\n' "$line" >>"$port"
 		done
 	done
 }
