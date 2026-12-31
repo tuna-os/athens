@@ -18,11 +18,13 @@ class BootContractTests(unittest.TestCase):
     def run_contract(
         self, *, dm: str = "lightdm.service", greeter: bool = True, restarts: str = "0 0", session: bool = True,
         cmdline: str = "console=ttyS0,115200n8 console=tty0 tunaos.e2e", branding: str = "", prompt: str = "",
+        active: str = "active", greeter_stops: bool = False,
     ) -> subprocess.CompletedProcess:
         """Run the contract; `result.serial` is what the serial port holds.
 
         `prompt` is left there, unterminated, before the run and again before the
-        branding replay, as a getty does at any time.
+        branding replay, as a getty does at any time. With `greeter_stops` the
+        greeter process goes away when the contract starts to watch it.
         """
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "root"
@@ -37,13 +39,14 @@ class BootContractTests(unittest.TestCase):
             bin_dir.mkdir()
             count = Path(tmp) / "count"
             count.write_text(restarts.replace(" ", "\n") + "\n")
+            stop = f"rm -f {root}/proc/42/exe" if greeter_stops else ":"
             systemctl = bin_dir / "systemctl"
             systemctl.write_text(
                 "#!/usr/bin/env bash\n"
                 'case "$*" in\n'
                 f'"show -P Id display-manager.service") echo {dm} ;;\n'
-                f'"show -P NRestarts lightdm.service") head -n1 {count}; sed -i 1d {count} ;;\n'
-                '"is-active lightdm.service") echo active ;;\n'
+                f'"show -P NRestarts lightdm.service") head -n1 {count}; sed -i 1d {count}; {stop} ;;\n'
+                f'"is-active lightdm.service") echo {active} ;;\n'
                 "esac\n"
             )
             systemctl.chmod(0o755)
@@ -84,6 +87,7 @@ class BootContractTests(unittest.TestCase):
             "greeter": {"greeter": False},
             "restarts": {"restarts": "0 3"},
             "session": {"session": False},
+            "lightdm": {"active": "inactive"},
         }
         for reason, state in cases.items():
             with self.subTest(reason=reason):
@@ -93,6 +97,14 @@ class BootContractTests(unittest.TestCase):
                     result.stdout.splitlines()[-1],
                     f"TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed={reason}",
                 )
+
+    def test_a_greeter_that_stops_while_watched_fails(self) -> None:
+        result = self.run_contract(greeter_stops=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL: [greeter] io.elementary.greeter stopped within", result.stdout)
+        self.assertEqual(
+            result.stdout.splitlines()[-1], "TUNAOS_DESKTOP_CONTRACT_FAIL desktop=pantheon failed=greeter"
+        )
 
 
 class SerialConsoleTests(unittest.TestCase):
