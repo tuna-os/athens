@@ -30,7 +30,7 @@ FORBIDDEN = {
     "passwordless login group": re.compile(r"\bnopasswdlogin\b"),
     "autologin": re.compile(
         r"^\s*Autologin\s*=|autologin-user\s*=|autologin-guest\s*=\s*(?:(?i:true)|1)"
-        r"|(?:Automatic|Timed)Login(?:Enable)?\s*=|--autologin\b"
+        r"|(?:Automatic|Timed)Login(?:Enable)?\s*=|--autologin\b|agetty\.autologin\b|login\.noauth\b"
         r"""|\bagetty\b.*\s["']?(?:-[8cEhiJmnNpRsUw]*a|--a[utologin]*(?=[\s="']|$))"""
     ),
 }
@@ -103,6 +103,8 @@ class SourceAccessInvariantTests(unittest.TestCase):
             "ExecStart=-/sbin/agetty --a=root %I": "autologin",
             "ExecStart=-/sbin/agetty \\\n  -a root %I": "autologin",
             "ExecStart=-/sbin/agetty -a root --noclear %I": "autologin",
+            "echo root > %{install-root}/usr/lib/credstore/agetty.autologin": "autologin",
+            "install -m600 yes %{install-root}/etc/credstore/login.noauth": "autologin",
         }
         for line, name in samples.items():
             with self.subTest(line=line):
@@ -249,6 +251,17 @@ class ImageAccessCheckTests(unittest.TestCase):
                 "etc/systemd/system/autovt@.service",
                 "usr/lib/systemd/system/kmsconvt@.service.d/autologin.conf",
                 "usr/lib/systemd/system/kmsconvt@.service",
+            )
+        ]
+        # The getty units import these credentials, also under a per-terminal name.
+        cases += [
+            (f"{store}/{name}", (content, "console autologin"))
+            for store in ("usr/lib/credstore", "etc/credstore")
+            for name, content in (
+                ("agetty.autologin", "root"),
+                ("login.noauth", "yes"),
+                ("tty.virtual.tty1.agetty.autologin", "root"),
+                ("tty.serial.ttyS0.login.noauth", "yes"),
             )
         ]
         for name, (content, message) in cases:
