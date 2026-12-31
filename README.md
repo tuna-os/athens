@@ -131,8 +131,11 @@ requires.
 
 Pull requests run YAML/action lint, structural BuildStream lint,
 product-contract tests, and read-only BuildStream graph validation for
-`x86_64` and `aarch64`. The OCI image has not been tested through bootc
-installation or update flows.
+`x86_64` and `aarch64`. Pull requests do not install or boot the image. In
+`build-multirunner.yml`, `boot_gate` installs each candidate to a disk and boots
+it before `publish`; it checks that the greeter is up and that the image prints
+`TUNAOS_BRANDING_OK`. The update flow (`bootc upgrade` or `bootc switch`) is
+still untested.
 
 ### CI build and publish
 
