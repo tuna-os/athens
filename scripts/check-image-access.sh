@@ -116,6 +116,18 @@ for file in "$root"/usr/lib/credstore/passwd.*password.root "$root"/etc/credstor
     fi
 done
 
+# The getty units import the agetty.* and login.* credentials, also under a
+# per-terminal "tty.…" name: agetty.autologin logs that user in on the console,
+# and login.noauth makes login skip authentication.
+for store in "$root/usr/lib/credstore" "$root/etc/credstore"; do
+    for file in "$store"/agetty.autologin "$store"/tty.*.agetty.autologin \
+        "$store"/login.noauth "$store"/tty.*.login.noauth; do
+        if [ -e "$file" ]; then
+            fail "${file#"$root"}: console autologin"
+        fi
+    done
+done
+
 if [ "$status" -eq 0 ]; then
     echo "access check: no development access defaults in ${root:-/}"
 fi
