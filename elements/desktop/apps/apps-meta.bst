@@ -8,4 +8,5 @@ depends:
   - desktop/apps/onboarding.bst
   - desktop/apps/feedback.bst
   - desktop/apps/monitor.bst
+  - desktop/apps/shortcut-overlay.bst
   

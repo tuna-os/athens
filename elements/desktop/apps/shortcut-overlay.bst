@@ -10,8 +10,6 @@ build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/pkg-config.bst
 - freedesktop-sdk.bst:components/gettext.bst
-- gnome-build-meta.bst:sdk/libgee.bst
-- deps/pantheon-wayland.bst
 - freedesktop-sdk.bst:components/vala.bst
 
 depends:
@@ -22,3 +20,5 @@ depends:
 - gnome-build-meta.bst:sdk/libadwaita.bst
 - freedesktop-sdk.bst:components/sqlite.bst
 - deps/granite-9.bst
+- gnome-build-meta.bst:sdk/libgee.bst
+- deps/pantheon-wayland.bst
