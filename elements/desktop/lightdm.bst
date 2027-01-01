@@ -59,9 +59,13 @@ config:
       install -Dm644 lightdm.service \
         "%{install-root}%{prefix}/lib/systemd/system/lightdm.service"
     - |
-      # Fix graphical-target issues
+      # graphical-session.target for the greeter; LightDM runs the script
       install -Dm644 greeter-session.target \
         "%{install-root}%{prefix}/lib/systemd/user/greeter-session.target"
+      install -Dm755 greeter-session \
+        "%{install-root}%{libexecdir}/athens/greeter-session"
+      install -Dm644 50-athens-greeter.conf \
+        "%{install-root}%{datadir}/lightdm/lightdm.conf.d/50-athens-greeter.conf"
     - |
       # lightdm-session binary used by gala/lightdm
       install -Dm755 lightdm-session \

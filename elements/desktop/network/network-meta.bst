@@ -11,6 +11,7 @@ depends:
   - freedesktop-sdk.bst:components/cups.bst
   - freedesktop-sdk.bst:components/cups-daemon.bst
   - freedesktop-sdk.bst:components/ca-certificates.bst
+  - desktop/network/hostname-mode.bst
   - desktop/network/nm-connection-editor.bst
   - gnome-build-meta.bst:core-deps/NetworkManager.bst
   # - gnome-build-meta.bst:gnomeos-deps/NetworkManager-openconnect.bst # Requires WebKitGTK ):

@@ -3,8 +3,8 @@ name: Boot gate
 # Installs one pushed Athens image to a disk and boots it, with the harness of
 # tunaOS's own Gate job. build-multirunner.yml calls it for each candidate. A
 # dispatch tests a digest that is already on GHCR; it moves no tag. A pull
-# request that changes the contract or this workflow tests the contract of the
-# pull request on the published image, which needs no image build.
+# request that changes the contract, the files of the login screen or this
+# workflow tests its files on the published image, which needs no image build.
 
 on:
   workflow_call:
@@ -34,6 +34,8 @@ on:
     paths:
       - .github/workflows/boot-gate.yml
       - files/boot-contract/**
+      - files/lightdm/**
+      - files/network/**
 
 permissions: {}
 
@@ -62,12 +64,12 @@ jobs:
           ref: 4ee1fc3e316a09d826814c2b603f65f0cb7e18cc
           persist-credentials: false
 
-      - name: Checkout the contract of the pull request
+      - name: Checkout the files of the pull request
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v7.0.1
         with:
           path: .pull-request
-          sparse-checkout: files/boot-contract
+          sparse-checkout: files
           persist-credentials: false
 
       - name: Enable KVM
@@ -112,10 +114,14 @@ jobs:
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             ref=localhost/boot-gate:pull-request
-            sudo podman build --pull=newer -t "$ref" -f - .pull-request/files/boot-contract <<EOF
+            sudo podman build --pull=newer -t "$ref" -f - .pull-request/files <<EOF
           FROM ${IMAGE_REGISTRY}/${IMAGE_NAME}:testing
-          COPY --chmod=0755 athens-boot-contract /usr/libexec/athens/boot-contract
-          COPY --chmod=0644 athens-boot-contract.service /usr/lib/systemd/system/athens-boot-contract.service
+          COPY --chmod=0755 boot-contract/athens-boot-contract /usr/libexec/athens/boot-contract
+          COPY --chmod=0755 lightdm/greeter-session /usr/libexec/athens/greeter-session
+          COPY --chmod=0644 lightdm/greeter-session.target /usr/lib/systemd/user/greeter-session.target
+          COPY --chmod=0644 lightdm/50-athens-greeter.conf /usr/share/lightdm/lightdm.conf.d/50-athens-greeter.conf
+          COPY --chmod=0644 network/50-athens-hostname-mode.conf /usr/lib/NetworkManager/conf.d/50-athens-hostname-mode.conf
+          COPY --chmod=0644 boot-contract/athens-boot-contract.service /usr/lib/systemd/system/athens-boot-contract.service
           EOF
           else
             [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
