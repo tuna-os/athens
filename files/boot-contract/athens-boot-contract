@@ -17,6 +17,7 @@ set -uo pipefail
 R="${ATHENS_CONTRACT_ROOT:-}"
 WAIT="${ATHENS_CONTRACT_WAIT:-180}"
 SETTLE="${ATHENS_CONTRACT_SETTLE:-20}"
+CONNECT="${ATHENS_CONTRACT_CONNECT:-40}"
 GREETER=io.elementary.greeter
 failed=()
 
@@ -57,6 +58,28 @@ greeter_runs() {
 	return 1
 }
 
+greeter_connected() {
+	grep -q 'Greeter connected' "$R/var/log/lightdm/lightdm.log" 2>/dev/null
+}
+
+# What the greeter waits for: a D-Bus service that does not start shows up as a
+# queued job of its user manager and as an activation line in the journal.
+greeter_diagnostics() {
+	local uid
+	uid="$(id -u lightdm)" || return 0
+	echo "--- jobs of the greeter's user manager"
+	runuser -u lightdm -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user list-jobs --no-pager
+	echo "--- its units that are not active"
+	runuser -u lightdm -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user list-units --no-pager \
+		--plain --no-legend --state=failed,activating
+	runuser -u lightdm -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user is-active \
+		graphical-session.target greeter-session.target xdg-desktop-portal.service
+	echo "--- its journal"
+	journalctl -b _UID="$uid" --no-pager -o short-monotonic -n 120
+	echo "--- lightdm.log"
+	tail -n 15 /var/log/lightdm/lightdm.log
+}
+
 [[ -s "$R/usr/share/wayland-sessions/pantheon-wayland.desktop" ]] ||
 	fail session "no pantheon-wayland session is installed"
 
@@ -80,6 +103,16 @@ else
 	[[ "$(systemctl is-active lightdm.service 2>/dev/null)" == active ]] ||
 		fail lightdm "lightdm.service is not active"
 	greeter_runs || fail greeter "${GREETER} stopped within ${SETTLE}s"
+
+	# The process exists long before the login screen answers: on the image of
+	# 2026-12-31 it took 123 seconds (tuna-os/tunaOS run 53092442434). LightDM
+	# logs the moment when the greeter talks to it.
+	deadline=$((SECONDS + CONNECT))
+	until greeter_connected || ((SECONDS >= deadline)); do sleep 1; done
+	if ! greeter_connected; then
+		fail slow-greeter "${GREETER} did not connect to LightDM within ${CONNECT}s"
+		greeter_diagnostics 2>&1 | report
+	fi
 fi
 
 # The branding check finished before this unit, but its console output was lost

@@ -2,7 +2,9 @@ name: Boot gate
 
 # Installs one pushed Athens image to a disk and boots it, with the harness of
 # tunaOS's own Gate job. build-multirunner.yml calls it for each candidate. A
-# dispatch tests a digest that is already on GHCR; it moves no tag.
+# dispatch tests a digest that is already on GHCR; it moves no tag. A pull
+# request that changes the contract or this workflow tests the contract of the
+# pull request on the published image, which needs no image build.
 
 on:
   workflow_call:
@@ -26,6 +28,12 @@ on:
         options:
           - athens
           - athens-staging
+
+  # Not a required check, so a path filter cannot block a merge.
+  pull_request:
+    paths:
+      - .github/workflows/boot-gate.yml
+      - files/boot-contract/**
 
 permissions: {}
 
@@ -52,6 +60,14 @@ jobs:
         with:
           repository: tuna-os/tunaOS
           ref: 4ee1fc3e316a09d826814c2b603f65f0cb7e18cc
+          persist-credentials: false
+
+      - name: Checkout the contract of the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7.0.1
+        with:
+          path: .pull-request
+          sparse-checkout: files/boot-contract
           persist-credentials: false
 
       - name: Enable KVM
@@ -88,9 +104,29 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install and boot the candidate
+      - name: Name the image to boot
+        id: image
         env:
           IMAGE_DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            ref=localhost/boot-gate:pull-request
+            sudo podman build --pull=newer -t "$ref" -f - .pull-request/files/boot-contract <<EOF
+          FROM ${IMAGE_REGISTRY}/${IMAGE_NAME}:testing
+          COPY --chmod=0755 athens-boot-contract /usr/libexec/athens/boot-contract
+          COPY --chmod=0644 athens-boot-contract.service /usr/lib/systemd/system/athens-boot-contract.service
+          EOF
+          else
+            [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
+              || { echo "::error::not a digest: ${IMAGE_DIGEST}"; exit 1; }
+            ref="${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          fi
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+
+      - name: Install and boot the candidate
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
           # Athens is composefs with systemd-boot; composefs needs fs-verity,
           # which the harness's default, xfs, does not have here. ext4 is what
           # the tromso and brussels installer cells use.
@@ -98,11 +134,13 @@ jobs:
           # The branding verdict must be OK too, not only present.
           BRANDING_GATE: block
         run: |
-          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] \
-            || { echo "::error::not a digest: ${IMAGE_DIGEST}"; exit 1; }
           mkdir -p verify-out
           sudo --preserve-env=TUNAOS_QCOW2_FILESYSTEM,BRANDING_GATE \
-            ./scripts/corral-boot-gate.sh "${IMAGE_REGISTRY}/${IMAGE_NAME}@${IMAGE_DIGEST}" verify-out 900
+            ./scripts/corral-boot-gate.sh "$IMAGE_REF" verify-out 900
+
+      - name: Show what the contract said
+        if: failure()
+        run: sudo grep -aA250 'FAIL:' verify-out/serial.log | head -n 400 || true
 
       - name: Normalize evidence ownership
         if: always()
