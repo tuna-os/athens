@@ -22,7 +22,7 @@ config:
   - |-
     meson setup . _builddir \
       --prefix=/usr \
-      --libdir=/usr/lib/x86_64-linux-gnu/ \
+      --libdir=%{libdir}/ \
       --bindir=/usr/bin \
       --sbindir=/usr/bin \
       --sysconfdir=/etc \
