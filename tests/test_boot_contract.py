@@ -18,7 +18,7 @@ class BootContractTests(unittest.TestCase):
     def run_contract(
         self, *, dm: str = "lightdm.service", greeter: bool = True, restarts: str = "0 0", session: bool = True,
         cmdline: str = "console=ttyS0,115200n8 console=tty0 tunaos.e2e", branding: str = "", prompt: str = "",
-        active: str = "active", greeter_stops: bool = False,
+        active: str = "active", greeter_stops: bool = False, connected: bool = True,
     ) -> subprocess.CompletedProcess:
         """Run the contract; `result.serial` is what the serial port holds.
 
@@ -37,6 +37,9 @@ class BootContractTests(unittest.TestCase):
                 entry.write_text("[Desktop Entry]\n")
             bin_dir = Path(tmp) / "bin"
             bin_dir.mkdir()
+            lightdm_log = root / "var/log/lightdm/lightdm.log"
+            lightdm_log.parent.mkdir(parents=True)
+            lightdm_log.write_text("[+2.01s] DEBUG: Greeter connected version=1\n" if connected else "")
             count = Path(tmp) / "count"
             count.write_text(restarts.replace(" ", "\n") + "\n")
             stop = f"rm -f {root}/proc/42/exe" if greeter_stops else ":"
@@ -71,6 +74,7 @@ class BootContractTests(unittest.TestCase):
                 ATHENS_CONTRACT_ROOT=str(root),
                 ATHENS_CONTRACT_WAIT="0",
                 ATHENS_CONTRACT_SETTLE="0",
+                ATHENS_CONTRACT_CONNECT="0",
             )
             result = subprocess.run(["bash", str(CONTRACT)], env=env, capture_output=True, text=True)
             result.serial = serial.read_text()
@@ -88,6 +92,7 @@ class BootContractTests(unittest.TestCase):
             "restarts": {"restarts": "0 3"},
             "session": {"session": False},
             "lightdm": {"active": "inactive"},
+            "slow-greeter": {"connected": False},
         }
         for reason, state in cases.items():
             with self.subTest(reason=reason):

@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# LightDM runs the greeter through this script (greeter-wrapper in
+# 50-athens-greeter.conf), as the user lightdm.
+#
+# graphical-session.target cannot be started by name, and no session manager
+# runs here. Without it xdg-desktop-portal.service fails on its dependency,
+# D-Bus gets no answer about that, and the login screen waited 120 seconds for
+# the portal (run 53103279482).
+timeout 15 systemctl --user start greeter-session.target ||
+	echo "greeter-session.target did not start" >&2
+exec "$@"
