@@ -175,16 +175,12 @@ class ChunkahOwnershipElement(Element):
                             document = json.load(source)
             except (OSError, ValueError, KeyError, tarfile.TarError, DirectoryError) as error:
                 raise ElementError("cannot read ownership companion {}: {}".format(dep.name, error))
-            if not isinstance(document, dict) or document.get("schema") != 3 \
-                    or not isinstance(document.get("entries"), list):
+            if document.get("schema") != 3 or not isinstance(document.get("entries"), list):
                 raise ElementError("invalid ownership companion {}".format(dep.name))
             for entry in document["entries"]:
                 if not isinstance(entry, dict):
                     raise ElementError("invalid ownership entry in {}".format(dep.name))
-                raw_path = entry.get("path", "")
-                if not isinstance(raw_path, str):
-                    raise ElementError("invalid ownership entry in {}".format(dep.name))
-                path = _relative_path(raw_path.lstrip("/"))
+                path = _relative_path(entry.get("path", "").lstrip("/"))
                 component, producer, interval = entry.get("component"), entry.get("producer"), entry.get("interval")
                 if not all(isinstance(value, str) and value for value in (component, producer, interval)):
                     raise ElementError("invalid ownership entry in {}".format(dep.name))
