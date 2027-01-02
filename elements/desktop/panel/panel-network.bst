@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/panel-network
   track: main
-  ref: 8.0.1-23-g8685ec8e55a45e48da0c12931a353cd440d11664
+  ref: 8.0.1-65-gec0aea42b751288980cee3ac423cfe26df834e74
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-printers.git
   track: main
-  ref: 8.0.2-18-g39ab29977cb06af4871a81be308d87b3e9d354a9
+  ref: 8.0.2-21-ga72e94d24066342e993f99def214c6578a331fce
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

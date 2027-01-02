@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/initial-setup.git
   track: main
-  ref: 8.0.1-34-g1be1a6fb5f040a881bc41c4bc1453afae4904f63
+  ref: 8.0.1-39-gb382bc41c8547cc7aa50931ea2d8d30f85dccbcc
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
 - freedesktop-sdk.bst:components/pkg-config.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-notifications.git
   track: main
-  ref: 8.0.1-16-g1eb5b306f519b5e76e60c84b693989a83688471f
+  ref: 8.0.1-20-ga71531c7ed0e8c323ffcaa966ab0383376cb48eb
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/session-settings.git
   track: main
-  ref: 8.1.0-15-g467f5c56e3c74d3974a038635cde2b7a6bb16872
+  ref: 9.1.0-7-ge3adf0f8e29cad6b541ea44b2b2d0cfcc21d9f77
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-security-privacy
   track: main
-  ref: 8.0.2-23-g15142e14f3d88c640a54f570acfe4c37bff46a3e
+  ref: 8.0.3-4-g14c3499f6ec92216625f68e8f111e8026e2e00dd
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

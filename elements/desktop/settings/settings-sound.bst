@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-sound.git
   track: main
-  ref: 8.0.3-27-gebdde53965188df88952c58ca3fc4d04baa4b7bb
+  ref: 8.0.3-30-gc99a5504a02d396c2471fe82585416d7ce560d98
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

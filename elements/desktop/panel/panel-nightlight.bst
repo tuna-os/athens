@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/panel-nightlight.git
   track: main
-  ref: 2.1.3-46-gfbe5a2a988da1240a4514908d649fd8e1899f097
+  ref: 2.1.3-88-g13c1e311fe0d9b3aa47a68ff3d282c914201f004
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

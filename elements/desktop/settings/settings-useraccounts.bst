@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-useraccounts.git
   track: main
-  ref: 8.0.1-102-gabd23276d1bde1f7a7d30137dfb6258fe92a2d39
+  ref: 9.0.0-1-gf8d8d8c9dfb668e23f22aec80c0b25f199ed325f
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

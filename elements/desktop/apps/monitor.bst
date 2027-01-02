@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/monitor.git
   track: main
-  ref: 8.0.1-179-g93b8c07df03a3180188cd092ccee83935e9b8f4f
+  ref: 8.0.1-191-gfb131cc64edd743e6b0a9d2e9498694812eb8ca8
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
