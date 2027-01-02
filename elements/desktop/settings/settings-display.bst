@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-display.git
   track: main
-  ref: 8.0.3-13-g6c1af54ff9c986077a6f3b944ea9e980f1361fc6
+  ref: 9.0.0-0-g566ebd7e519b5bc0241b4f5582c71ec0d2e24865
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

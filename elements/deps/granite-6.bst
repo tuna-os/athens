@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/granite.git
   track: 6.2.0
-  ref: 4ab145c28bb3db6372fe519e8bd79c645edfcda3
+  ref: 6.2.0-0-g4ab145c28bb3db6372fe519e8bd79c645edfcda3
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
@@ -24,5 +24,5 @@ depends:
 - gnome-build-meta.bst:sdk/libgee.bst
 
 variables:
-  meson-local: |
+  meson-local: |-
     -Dc_args="-Wno-error=incompatible-pointer-types -Wno-error=deprecated-declarations -Wno-error=discarded-qualifiers"

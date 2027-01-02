@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/onboarding.git
   track: main
-  ref: 8.1.0-21-g70962d1850d572af4763753d0d61334f5a237e05
+  ref: 8.1.0-29-gf43e30dbde6223a9d91f4a337213b83078d476fb
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

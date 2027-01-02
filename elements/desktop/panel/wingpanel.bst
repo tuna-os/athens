@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/wingpanel.git
   track: main
-  ref: 8.0.4-61-gc13729dac9bccfefcca4738b5e3a54da58a3506b
+  ref: 9.0.0-0-g7f54a2d2d2a949efdb134ffc40a5b0ebde444857
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

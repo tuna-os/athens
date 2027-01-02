@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/terminal.git
   track: main
-  ref: 8.1.0-15-gf76f862324b82e0fd47a574aac9da98b1403550f
+  ref: 8.1.0-19-g637c62263053ac5b5b19aab5d02a88b1cab05f6b
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

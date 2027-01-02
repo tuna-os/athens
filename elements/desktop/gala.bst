@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/gala.git
   track: main
-  ref: 8.6.2-80-g6c6e05ef753914146d8c5fd35ff58a53dd63ee43
+  ref: 9.0.0-1-g44b628c1772b0ba4c8d41487a76c8f1daece0228
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

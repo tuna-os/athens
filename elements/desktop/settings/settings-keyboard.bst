@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-keyboard.git
   track: main
-  ref: 8.1.1-26-g77688e3161fcf859a55ea7eec7b8e13a525e307a
+  ref: 9.1.0-0-g76cb85532d380038ebe10996b8fd54610c68f9a7
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

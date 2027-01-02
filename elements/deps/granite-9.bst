@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/granite.git
   track: main
-  ref: 7.8.1-172-g95fe4658b9e8349b231b640b329b75a04486a394
+  ref: 7.8.1-186-g31e1fd9391edd8546afbbedb6ac004efb1d05477
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

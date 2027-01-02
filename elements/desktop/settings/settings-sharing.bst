@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/settings-sharing.git
   track: main
-  ref: 8.0.3-15-gca94f8748f54a538a0e5a48b42c5bf4a9e10a608
+  ref: 8.0.3-19-g3e385ba062c314ef95dcb2a87d9270cffcc51aaa
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst

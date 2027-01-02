@@ -4,7 +4,7 @@ sources:
 - kind: git_repo
   url: github:elementary/files.git
   track: main
-  ref: 7.3.3-34-g9cec2e77e87fd3f79af2d3d67bc1f83aaa89956c
+  ref: 7.3.3-41-g95c465a20d7b100421ffb6516d75b663a14b1033
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-meson.bst
